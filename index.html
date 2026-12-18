@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0f0d" />
+    <meta
+      name="description"
+      content="GoalCUA 是一个目标驱动、产出可验证的计算机使用执行层愿景项目：严格闭环、完整审计回放、有边界 RSI，并作为其他 Agent 的 MCP 执行底座。"
+    />
+    <title>GoalCUA — 从点击，到可验证的产出</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="grid-bg" aria-hidden="true"></div>
+    <div class="ambient ambient-one" aria-hidden="true"></div>
+    <div class="ambient ambient-two" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="GoalCUA 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M6 24V8l10 9L26 8v16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-opacity=".28" />
+          </svg>
+        </span>
+        <span>GoalCUA</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="主导航">
+        <a href="#why">为什么</a>
+        <a href="#architecture">架构</a>
+        <a href="#principles">原则</a>
+        <a href="#mcp">MCP</a>
+        <a href="#roadmap">路线</a>
+      </nav>
+
+      <a class="header-cta" href="https://github.com/AbelWangYaBo/goal-cua" target="_blank" rel="noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.17c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.57-.29-5.27-1.29-5.27-5.72 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.75 0c2.19-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.77.11 3.06.74.81 1.19 1.84 1.19 3.1 0 4.44-2.71 5.42-5.29 5.71.42.36.79 1.07.79 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"
+          />
+        </svg>
+        GitHub
+      </a>
+
+      <button class="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false">
+        <span></span><span></span>
+      </button>
+    </header>
+
+    <div class="mobile-nav" aria-hidden="true">
+      <a href="#why">为什么</a>
+      <a href="#architecture">架构</a>
+      <a href="#principles">原则</a>
+      <a href="#mcp">MCP</a>
+      <a href="#roadmap">路线</a>
+      <a href="https://github.com/AbelWangYaBo/goal-cua" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+
+    <main>
+      <section class="hero section-shell" id="top">
+        <div class="hero-copy">
+          <div class="status-pill">
+            <span class="status-dot"></span>
+            Vision project · 早期探索中
+          </div>
+          <h1>从点击，<br />到<span>可验证的产出</span></h1>
+          <p class="hero-lead">
+            GoalCUA 探索一种新的计算机使用方式：不只决定鼠标该点哪里，更理解为什么操作、该用什么工具，以及如何证明产出真的符合目标。
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#architecture">
+              查看系统构想
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </a>
+            <a class="button button-ghost" href="https://github.com/AbelWangYaBo/goal-cua" target="_blank" rel="noreferrer">
+              关注项目
+            </a>
+          </div>
+          <div class="hero-note">
+            <span>Local-first</span>
+            <span>Strict closed-loop</span>
+            <span>MCP-ready</span>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-label="GoalCUA 任务执行示意">
+          <div class="console" id="demo-console">
+            <div class="console-bar">
+              <div class="console-dots"><span></span><span></span><span></span></div>
+              <div class="console-title">mission / invoice-summary</div>
+              <div class="console-live"><span></span> trace</div>
+            </div>
+
+            <div class="console-body">
+              <div class="goal-block">
+                <div class="micro-label">USER GOAL</div>
+                <div class="goal-text">整理本月发票，生成可校验的汇总表</div>
+                <div class="goal-tags">
+                  <span>apps: Finder, Excel</span>
+                  <span>network: deny</span>
+                  <span>risk: low</span>
+                </div>
+              </div>
+
+              <div class="trace-list">
+                <div class="trace-step" data-step="1">
+                  <span class="trace-index">01</span>
+                  <div><strong>Observe</strong><small>读取目录与文件状态</small></div>
+                  <span class="trace-state">done</span>
+                </div>
+                <div class="trace-step" data-step="2">
+                  <span class="trace-index">02</span>
+                  <div><strong>Choose strategy</strong><small>优先 API，CUA 作为补充</small></div>
+                  <span class="trace-state">done</span>
+                </div>
+                <div class="trace-step" data-step="3">
+                  <span class="trace-index">03</span>
+                  <div><strong>Execute</strong><small>归集文件并生成汇总</small></div>
+                  <span class="trace-state">active</span>
+                </div>
+                <div class="trace-step" data-step="4">
+                  <span class="trace-index">04</span>
+                  <div><strong>Verify</strong><small>Schema、合计、校验和</small></div>
+                  <span class="trace-state">waiting</span>
+                </div>
+              </div>
+
+              <div class="artifact-card">
+                <div class="artifact-icon" aria-hidden="true">
+                  <svg viewBox="0 0 32 32" fill="none">
+                    <path d="M8 3h11l6 6v20H8V3Z" stroke="currentColor" stroke-width="1.6" />
+                    <path d="M19 3v7h6M12 16h9M12 20h9M12 24h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  </svg>
+                </div>
+                <div class="artifact-info">
+                  <strong>invoice-summary.xlsx</strong>
+                  <span>schema ✓ · totals ✓ · sha256 ✓</span>
+                </div>
+                <div class="artifact-status">verified</div>
+              </div>
+            </div>
+
+            <div class="console-footer">
+              <button class="replay-button" id="replay-button" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5" /></svg>
+                回放任务
+              </button>
+              <span>action success ≠ task success</span>
+            </div>
+          </div>
+          <div class="visual-caption">
+            <span class="caption-line"></span>
+            每个动作都回到目标与产出
+          </div>
+        </div>
+      </section>
+
+      <section class="principle-strip" aria-label="核心原则">
+        <div class="section-shell strip-inner">
+          <span>Goal first</span><i></i>
+          <span>Artifact contract</span><i></i>
+          <span>Verify before done</span><i></i>
+          <span>Policy as code</span><i></i>
+          <span>Replayable by design</span>
+        </div>
+      </section>
+
+      <section class="section-shell content-section" id="why">
+        <div class="section-heading reveal">
+          <div class="section-kicker">01 / THE SHIFT</div>
+          <h2>CUA 不应该止于<br />“操作成功”</h2>
+          <p>
+            点击成功只说明界面发生了变化，不说明任务完成。GoalCUA 把完成条件从动作轨迹迁移到产出契约与验证证据。
+          </p>
+        </div>
+
+        <div class="shift-grid">
+          <div class="shift-panel shift-old reveal">
+            <div class="panel-label">ACTION-CENTRIC</div>
+            <h3>它点到了按钮</h3>
+            <div class="mock-action">
+              <span class="mock-cursor"></span>
+              <span class="mock-button">Submit</span>
+            </div>
+            <ul>
+              <li>以坐标和点击为中心</li>
+              <li>界面变化被误认为任务完成</li>
+              <li>失败原因难以复现</li>
+              <li>审计记录只有操作，没有决策</li>
+            </ul>
+          </div>
+
+          <div class="shift-arrow reveal" aria-hidden="true">
+            <svg viewBox="0 0 80 40" fill="none">
+              <path d="M4 20h68M58 6l14 14-14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <div class="shift-panel shift-new reveal">
+            <div class="panel-label">OUTCOME-CENTRIC</div>
+            <h3>它交付了合格结果</h3>
+            <div class="mock-artifact">
+              <div class="mock-file">
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <div>
+                <strong>monthly-report.xlsx</strong>
+                <small>12 checks passed · trace 8f21</small>
+              </div>
+              <b>PASS</b>
+            </div>
+            <ul>
+              <li>以目标、约束和产出为中心</li>
+              <li>每个任务都有 Definition of Done</li>
+              <li>失败可以恢复、回放和审计</li>
+              <li>决策、动作、验证形成完整证据链</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-shell content-section" id="architecture">
+        <div class="section-heading split-heading reveal">
+          <div>
+            <div class="section-kicker">02 / SYSTEM</div>
+            <h2>目标、策略、执行、验证<br />形成一个闭环</h2>
+          </div>
+          <p>
+            CUA 只是执行器之一。系统先理解目标，再选择 API、浏览器、脚本或界面操作，最后验证产出，而不是从鼠标开始。
+          </p>
+        </div>
+
+        <div class="flow-diagram reveal" aria-label="GoalCUA 系统闭环">
+          <div class="flow-node">
+            <span class="flow-number">01</span>
+            <strong>Intent</strong>
+            <small>目标 / 约束 / 完成定义</small>
+          </div>
+          <div class="flow-link"><span></span></div>
+          <div class="flow-node">
+            <span class="flow-number">02</span>
+            <strong>Strategy</strong>
+            <small>选择最合适的工具</small>
+          </div>
+          <div class="flow-link"><span></span></div>
+          <div class="flow-node">
+            <span class="flow-number">03</span>
+            <strong>Plan</strong>
+            <small>任务图与检查点</small>
+          </div>
+          <div class="flow-link"><span></span></div>
+          <div class="flow-node flow-node-accent">
+            <span class="flow-number">04</span>
+            <strong>Execute</strong>
+            <small>API / Browser / CUA</small>
+          </div>
+          <div class="flow-link"><span></span></div>
+          <div class="flow-node">
+            <span class="flow-number">05</span>
+            <strong>Verify</strong>
+            <small>产出契约与证据</small>
+          </div>
+          <div class="flow-link"><span></span></div>
+          <div class="flow-node">
+            <span class="flow-number">06</span>
+            <strong>Audit</strong>
+            <small>谱系 / 回放 / 学习</small>
+          </div>
+        </div>
+
+        <div class="loop-note reveal">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>
+          <span>验证失败会回到规划层，而不是继续点击。</span>
+        </div>
+      </section>
+
+      <section class="section-shell content-section" id="principles">
+        <div class="section-heading reveal">
+          <div class="section-kicker">03 / PRINCIPLES</div>
+          <h2>把可靠性写进系统<br />而不是寄托于提示词</h2>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-large reveal">
+            <div class="card-visual loop-visual" aria-hidden="true">
+              <div class="orbit orbit-one"></div>
+              <div class="orbit orbit-two"></div>
+              <div class="orbit-core">OBS</div>
+              <span class="orbit-dot"></span>
+            </div>
+            <div class="card-copy">
+              <span class="card-index">01</span>
+              <h3>严格闭环</h3>
+              <p>观察 → 单个宏动作 → 新观察 → 验证 → 下一步。高风险或状态敏感操作强制重新规划。</p>
+            </div>
+          </article>
+
+          <article class="bento-card reveal">
+            <span class="card-index">02</span>
+            <h3>产出契约</h3>
+            <p>任务开始前定义文件、格式、字段、质量门槛与验收证据。</p>
+            <div class="check-list">
+              <span><i></i>schema</span>
+              <span><i></i>totals</span>
+              <span><i></i>checksum</span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal">
+            <span class="card-index">03</span>
+            <h3>策略即代码</h3>
+            <p>应用、数据、网络、文件与动作风险由可审计策略控制，不依赖模型自觉。</p>
+            <div class="policy-lines">
+              <span><b>allow</b> apps / Notes</span>
+              <span><b>deny</b> network / *</span>
+              <span><b>confirm</b> delete / send</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-wide reveal">
+            <div class="card-copy">
+              <span class="card-index">04</span>
+              <h3>完整审计与回放</h3>
+              <p>记录目标、策略、模型版本、动作、验证与人工介入。回放的是任务与证据，不只是鼠标轨迹。</p>
+            </div>
+            <div class="trace-bars" aria-hidden="true">
+              <span style="--w: 18%"></span>
+              <span style="--w: 34%"></span>
+              <span style="--w: 52%"></span>
+              <span style="--w: 71%"></span>
+              <span style="--w: 88%"></span>
+              <span style="--w: 100%"></span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal">
+            <span class="card-index">05</span>
+            <h3>MCP 执行层</h3>
+            <p>其他 Agent 提交目标与产出规格，获得经过验证的结果和完整 trace。</p>
+            <div class="mini-tools">
+              <span>run_task</span><span>get_artifact</span><span>replay</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-accent reveal">
+            <span class="card-index">06</span>
+            <h3>有边界 RSI</h3>
+            <p>AI 可以改进工作流、适配器和测试，但不能自动修改安全内核、网络出口与权限代码。</p>
+            <div class="rsi-badge">propose → evaluate → approve → canary</div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section-shell content-section" id="mcp">
+        <div class="section-heading split-heading reveal">
+          <div>
+            <div class="section-kicker">04 / MCP</div>
+            <h2>让其他 Agent 调用<br />一个可靠的执行部门</h2>
+          </div>
+          <p>
+            底层点击是实现细节。主要接口描述目标、约束、产出规格和验证要求，返回产物、证据与可回放的 trace。
+          </p>
+        </div>
+
+        <div class="mcp-grid">
+          <div class="code-window reveal">
+            <div class="code-bar">
+              <span>request.json</span>
+              <button type="button" class="copy-button" data-copy="mcp-request">复制</button>
+            </div>
+            <pre id="mcp-request"><code>{
+  "tool": "run_task",
+  "goal": "生成本月发票汇总",
+  "constraints": {
+    "apps": ["Finder", "Excel"],
+    "network": "deny",
+    "file_scope": "~/Documents/invoices"
+  },
+  "artifact": {
+    "type": "xlsx",
+    "checks": ["schema", "totals", "checksum"]
+  }
+}</code></pre>
+          </div>
+
+          <div class="response-window reveal">
+            <div class="response-head">
+              <span class="response-status"><i></i> verified</span>
+              <span>trace / 8f21c4</span>
+            </div>
+            <div class="response-artifact">
+              <div class="file-glyph" aria-hidden="true">XLSX</div>
+              <div>
+                <strong>invoice-summary.xlsx</strong>
+                <small>12 checks passed · 1 artifact</small>
+              </div>
+            </div>
+            <div class="evidence-list">
+              <div><span>Schema</span><b>PASS</b></div>
+              <div><span>Totals</span><b>PASS</b></div>
+              <div><span>Checksum</span><b>PASS</b></div>
+              <div><span>Side effects</span><b>0 unexpected</b></div>
+            </div>
+            <div class="response-footer">replayable · auditable · policy-checked</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-shell content-section" id="rsi">
+        <div class="section-heading split-heading reveal">
+          <div>
+            <div class="section-kicker">05 / BOUNDED RSI</div>
+            <h2>让系统变得更好<br />但不让它修改自己的边界</h2>
+          </div>
+          <p>
+            RSI 的产物是可审查的 diff，不是无人值守的自我重写。每次变更都要经过离线回放、指标对比、人工批准与灰度发布。
+          </p>
+        </div>
+
+        <div class="rsi-grid">
+          <div class="rsi-panel rsi-allow reveal">
+            <div class="rsi-panel-head">
+              <span class="rsi-symbol">+</span>
+              <div><small>CAN EVOLVE</small><h3>可以自动改进</h3></div>
+            </div>
+            <ul>
+              <li>提示词与任务分解模板</li>
+              <li>应用适配器与工具选择策略</li>
+              <li>失败恢复与验证规则</li>
+              <li>离线评测集与回归用例</li>
+              <li>成本、延迟与成功率优化</li>
+            </ul>
+          </div>
+
+          <div class="rsi-panel rsi-deny reveal">
+            <div class="rsi-panel-head">
+              <span class="rsi-symbol">−</span>
+              <div><small>CANNOT AUTO-MODIFY</small><h3>不允许自动修改</h3></div>
+            </div>
+            <ul>
+              <li>安全门禁与权限模型</li>
+              <li>网络出口与数据边界</li>
+              <li>输入执行器与急停机制</li>
+              <li>审计日志与签名链</li>
+              <li>更新、发布与回滚逻辑</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="rsi-pipeline reveal">
+          <span>Propose</span><i></i>
+          <span>Offline eval</span><i></i>
+          <span>Human approval</span><i></i>
+          <span>Canary</span><i></i>
+          <span>Rollback</span>
+        </div>
+      </section>
+
+      <section class="section-shell content-section" id="metrics">
+        <div class="section-heading reveal">
+          <div class="section-kicker">06 / EVALUATION</div>
+          <h2>用产出质量衡量<br />而不是用点击数量</h2>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric reveal"><strong>Task</strong><span>任务成功率</span><div><i style="--p: 86%"></i></div></div>
+          <div class="metric reveal"><strong>Artifact</strong><span>产出通过率</span><div><i style="--p: 92%"></i></div></div>
+          <div class="metric reveal"><strong>Recovery</strong><span>失败恢复率</span><div><i style="--p: 74%"></i></div></div>
+          <div class="metric reveal"><strong>Intervention</strong><span>人工介入率</span><div><i style="--p: 18%"></i></div></div>
+          <div class="metric metric-zero reveal"><strong>0</strong><span>非预期外联</span><small>hard boundary</small></div>
+          <div class="metric metric-zero reveal"><strong>0</strong><span>非预期文件写入</span><small>hard boundary</small></div>
+        </div>
+        <p class="metrics-note reveal">以上为评价维度示意，不代表已实现性能。</p>
+      </section>
+
+      <section class="section-shell content-section" id="roadmap">
+        <div class="section-heading split-heading reveal">
+          <div>
+            <div class="section-kicker">07 / ROADMAP</div>
+            <h2>先做闭环<br />再做生态</h2>
+          </div>
+          <p>当前仍处于愿景与架构阶段。路线图会随着实现与评测证据调整，不把规划当作已完成能力。</p>
+        </div>
+
+        <div class="roadmap">
+          <article class="roadmap-item reveal">
+            <div class="roadmap-marker">01</div>
+            <div>
+              <small>FOUNDATION</small>
+              <h3>通用闭环内核</h3>
+              <p>macOS Accessibility、视觉回退、严格观察—执行—验证、策略门禁、审计 trace。</p>
+            </div>
+            <span class="roadmap-state">探索中</span>
+          </article>
+          <article class="roadmap-item reveal">
+            <div class="roadmap-marker">02</div>
+            <div>
+              <small>ADAPTERS</small>
+              <h3>浏览器与桌面适配器</h3>
+              <p>DOM/CDP、macOS AX、文件与 CLI；专业软件通过官方 API 与 CUA 混合适配。</p>
+            </div>
+            <span class="roadmap-state">规划中</span>
+          </article>
+          <article class="roadmap-item reveal">
+            <div class="roadmap-marker">03</div>
+            <div>
+              <small>MCP</small>
+              <h3>目标级执行接口</h3>
+              <p>run_task、artifact、verification、trace、replay，作为其他 Agent 的可靠执行层。</p>
+            </div>
+            <span class="roadmap-state">规划中</span>
+          </article>
+          <article class="roadmap-item reveal">
+            <div class="roadmap-marker">04</div>
+            <div>
+              <small>BOUNDED RSI</small>
+              <h3>受控自我改进</h3>
+              <p>离线评测、diff 审批、灰度与回滚；安全内核始终排除在自动修改之外。</p>
+            </div>
+            <span class="roadmap-state">规划中</span>
+          </article>
+        </div>
+      </section>
+
+      <section class="section-shell content-section caveat-section">
+        <div class="caveat-card reveal">
+          <div class="caveat-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <path d="M24 5 42 14v20L24 43 6 34V14L24 5Z" stroke="currentColor" stroke-width="1.4" />
+              <path d="M24 15v11M24 31v1" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div>
+            <div class="section-kicker">A NOTE ON THE FUTURE</div>
+            <h2>模型可能会吸收一部分能力<br />但目标、验证与治理仍然重要</h2>
+            <p>
+              当模型变强，某些界面理解与规划能力可能被原生吸收。GoalCUA 关注的是更难被模型单独替代的部分：产出契约、权限边界、审计回放、恢复机制，以及跨工具的可信执行。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-shell final-cta">
+        <div class="final-cta-inner reveal">
+          <div class="status-pill">
+            <span class="status-dot"></span>
+            Building the idea in public
+          </div>
+          <h2>让 Agent 不只操作电脑<br />更为结果负责</h2>
+          <p>这是一个仍在演进的愿景项目。欢迎关注、讨论，或一起定义“可靠计算机使用”的标准。</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="https://github.com/AbelWangYaBo/goal-cua" target="_blank" rel="noreferrer">
+              访问 GitHub 仓库
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </a>
+            <a class="button button-ghost" href="#top">回到顶部</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="section-shell footer-inner">
+        <a class="brand" href="#top">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M6 24V8l10 9L26 8v16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-opacity=".28" />
+            </svg>
+          </span>
+          <span>GoalCUA</span>
+        </a>
+        <p>Goal-driven computer use. Verified outcomes.</p>
+        <div class="footer-links">
+          <a href="https://github.com/AbelWangYaBo/goal-cua" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/AbelWangYaBo/goal-cua/blob/main/README.md" target="_blank" rel="noreferrer">README</a>
+          <a href="https://github.com/AbelWangYaBo/goal-cua/blob/main/SECURITY.md" target="_blank" rel="noreferrer">Security</a>
+        </div>
+        <small>© <span id="year"></span> GoalCUA · Vision project, not production-ready.</small>
+      </div>
+    </footer>
+
+    <script src="./main.js"></script>
+  </body>
+</html>
