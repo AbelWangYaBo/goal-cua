@@ -1,0 +1,4 @@
+invoice_no,vendor,issued_at,amount,currency
+INV-1201,云际服务,2026-12-01,1280.00,CNY
+INV-1202,青禾办公,2026-12-02,860.00,CNY
+INV-1203,北辰物流,2026-12-03,2340.00,CNY

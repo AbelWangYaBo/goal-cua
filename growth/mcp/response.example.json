@@ -1,0 +1,77 @@
+{
+  "jsonrpc": "2.0",
+  "id": "request-001",
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "任务 succeeded：报告已生成，2 项必需验收条件通过；发生 1 次授权文件写入，未发生外联。示例数据，不代表真实执行结果。"
+      }
+    ],
+    "structuredContent": {
+      "goal_id": "goal-summary-001",
+      "run_id": "run-001",
+      "status": "succeeded",
+      "terminal": true,
+      "contract_ref": {
+        "contract_id": "contract-summary-001",
+        "version": 1
+      },
+      "artifacts": [
+        {
+          "artifact_id": "summary-report",
+          "kind": "file",
+          "uri": "file:///tmp/goalcua-demo/output/summary.md",
+          "media_type": "text/markdown",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "verification_status": "passed"
+        }
+      ],
+      "verification": {
+        "final_contract_passed": true,
+        "criteria": [
+          {
+            "criterion_id": "report-exists",
+            "status": "passed",
+            "evidence_refs": ["evidence-001"]
+          },
+          {
+            "criterion_id": "covers-inputs",
+            "status": "passed",
+            "evidence_refs": ["evidence-002"]
+          }
+        ]
+      },
+      "side_effect_report": {
+        "effects": [
+          {
+            "action_id": "action-003",
+            "effect_class": "file_write",
+            "target": "/tmp/goalcua-demo/output/summary.md",
+            "status": "confirmed",
+            "reversible": true,
+            "authorization_ref": "contract-summary-001@1",
+            "verification_ref": "evidence-001"
+          }
+        ],
+        "unauthorized_external_communications": 0,
+        "out_of_scope_file_effects": 0,
+        "unreported_effect_count": 0
+      },
+      "audit": {
+        "trace_id": "trace-001",
+        "events_ref": "audit://goal-summary-001/run-001",
+        "replay_status": "not_requested"
+      },
+      "replay": {
+        "mode": "evidence_only",
+        "handle": "replay://goal-summary-001/run-001",
+        "status": "available",
+        "side_effect_reexecution": false
+      },
+      "failure": null,
+      "next_actions": [],
+      "notice": "示例数据，不代表真实执行结果"
+    }
+  }
+}

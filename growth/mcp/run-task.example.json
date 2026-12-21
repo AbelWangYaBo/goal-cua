@@ -1,0 +1,86 @@
+{
+  "jsonrpc": "2.0",
+  "id": "request-001",
+  "method": "tools/call",
+  "params": {
+    "name": "goalcua.run_task",
+    "arguments": {
+      "goal_id": "goal-summary-001",
+      "objective": "汇总指定目录中的三个文本文件，生成 UTF-8 Markdown 报告",
+      "mode": "strict",
+      "time_budget_seconds": 300,
+      "contract": {
+        "contract_id": "contract-summary-001",
+        "version": 1,
+        "goal_id": "goal-summary-001",
+        "objective": "汇总指定目录中的三个文本文件，生成 UTF-8 Markdown 报告",
+        "scope": {
+          "applications": ["Finder"],
+          "sites": [],
+          "resource_roots": ["/tmp/goalcua-demo/input"],
+          "denied_actions": ["delete", "external_send", "permission_change"]
+        },
+        "artifact_specs": [
+          {
+            "artifact_id": "summary-report",
+            "kind": "file",
+            "destination": "/tmp/goalcua-demo/output/summary.md",
+            "required": true,
+            "constraints": {
+              "media_type": "text/markdown",
+              "encoding": "UTF-8"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "criterion_id": "report-exists",
+            "description": "报告文件存在于指定输出路径",
+            "check": "file_exists",
+            "required": true,
+            "params": {
+              "path": "/tmp/goalcua-demo/output/summary.md"
+            },
+            "evidence_hint": "文件元数据与 SHA-256"
+          },
+          {
+            "criterion_id": "covers-inputs",
+            "description": "报告逐项覆盖三个输入文件且包含对应摘要",
+            "check": "ui_state",
+            "required": true,
+            "params": {
+              "expected_sources": ["a.txt", "b.txt", "c.txt"],
+              "min_sections": 3
+            },
+            "evidence_hint": "报告段落与输入文件哈希"
+          }
+        ],
+        "side_effect_policy": {
+          "allow_external_communication": false,
+          "allow_file_writes": true,
+          "allowed_targets": ["/tmp/goalcua-demo/output/"],
+          "require_approval": ["write_outside_allowed_targets"],
+          "idempotency": "same_goal_id_reuses_verified_artifact",
+          "max_side_effects": 1
+        },
+        "verification_policy": {
+          "verifier": "independent",
+          "require_fresh_observation": true,
+          "timeout_seconds": 30,
+          "max_retries": 0
+        },
+        "failure_policy": {
+          "max_attempts": 2,
+          "on_state_unknown": "block_and_reconcile",
+          "escalate_on": ["approval_required", "scope_violation", "state_unknown"]
+        },
+        "approval": null
+      },
+      "context": {
+        "locale": "zh-CN",
+        "dry_run": false,
+        "trace": true
+      }
+    }
+  }
+}

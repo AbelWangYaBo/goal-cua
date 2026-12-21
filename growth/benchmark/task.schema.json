@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GoalCUA Benchmark Task",
+  "type": "object",
+  "required": ["id", "goal", "constraints", "artifact", "verification", "risk"],
+  "properties": {
+    "id": { "type": "string" },
+    "goal": { "type": "string", "minLength": 1 },
+    "constraints": {
+      "type": "object",
+      "properties": {
+        "apps": { "type": "array", "items": { "type": "string" } },
+        "network": { "enum": ["deny", "allowlist", "local-only"] },
+        "file_scope": { "type": "array", "items": { "type": "string" } },
+        "max_human_interventions": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["type", "checks"],
+      "properties": {
+        "type": { "type": "string" },
+        "name": { "type": "string" },
+        "checks": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "oracle": { "type": "string" },
+        "tolerance": { "type": "number" },
+        "required_evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "risk": { "enum": ["low", "medium", "high", "critical"] },
+    "expected_failure_modes": { "type": "array", "items": { "type": "string" } }
+  }
+}

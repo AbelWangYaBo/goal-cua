@@ -1,0 +1,22 @@
+{
+  "id": "invoice-summary-001",
+  "goal": "整理本月发票，生成可校验汇总表",
+  "constraints": {
+    "apps": ["Finder", "Mail", "Excel"],
+    "network": "deny",
+    "file_scope": ["~/Documents/invoices", "~/Downloads"],
+    "max_human_interventions": 1
+  },
+  "artifact": {
+    "type": "csv",
+    "name": "invoice-summary.csv",
+    "checks": ["schema", "completeness", "totals", "checksum"]
+  },
+  "verification": {
+    "oracle": "已知发票集合与期望合计",
+    "tolerance": 0.01,
+    "required_evidence": ["file_list", "row_count", "total_amount", "checksum"]
+  },
+  "risk": "low",
+  "expected_failure_modes": ["missing_attachment", "duplicate_invoice", "amount_mismatch"]
+}

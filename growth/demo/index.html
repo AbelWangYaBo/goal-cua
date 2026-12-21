@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0f0d" />
+    <meta name="description" content="GoalCUA 本地互动概念演示：对比动作驱动与目标驱动，观察规划、验证、审计与失败恢复。" />
+    <title>GoalCUA — Mission Control 概念演示</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./main.js" defer></script>
+  </head>
+  <body>
+    <div class="grid-bg" aria-hidden="true"></div>
+    <header class="topbar">
+      <a class="brand" href="../../index.html" aria-label="返回 GoalCUA 首页">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M6 24V8l10 9L26 8v16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-opacity=".28"/></svg>
+        <span>GoalCUA</span><span class="brand-divider">/</span><span class="brand-sub">Mission Control</span>
+      </a>
+      <div class="topbar-meta"><span class="local-badge">LOCAL DEMO</span><a href="../../index.html">项目首页 <span aria-hidden="true">↗</span></a></div>
+    </header>
+
+    <main class="page-shell">
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <div class="eyebrow"><span class="status-dot"></span> INTERACTIVE WALKTHROUGH · 001</div>
+          <h1 id="page-title">同一个目标，<span>两种完成标准。</span></h1>
+          <p>切换执行范式，观察一次任务如何从“点到了”走向“可证明地完成”。</p>
+        </div>
+        <div class="concept-notice"><strong>Concept demo / 概念演示，不代表已实现</strong><span>所有数据、执行轨迹与产物均为本地模拟，不访问真实文件或外部服务。</span></div>
+      </section>
+
+      <section class="control-deck" aria-label="任务控制台">
+        <div class="mode-control">
+          <span class="field-label">执行模式</span>
+          <div class="segmented" role="group" aria-label="选择执行模式">
+            <button type="button" data-mode="action" aria-pressed="false">Action-centric</button>
+            <button type="button" data-mode="goal" class="is-selected" aria-pressed="true">GoalCUA</button>
+          </div>
+        </div>
+        <div class="goal-control">
+          <label class="field-label" for="goal-input">任务目标</label>
+          <div class="goal-input-row">
+            <input id="goal-input" type="text" maxlength="100" value="整理本月发票，生成可校验汇总表" autocomplete="off" />
+            <button id="preset-button" class="quiet-button" type="button" title="恢复预设任务">使用预设</button>
+          </div>
+          <small class="field-help">当前只实现预设发票场景；其他目标会因缺少 Artifact Contract 被拒绝。</small>
+        </div>
+        <div class="run-controls">
+          <button id="replay-button" class="primary-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg><span>Replay 播放</span></button>
+          <button id="reset-button" class="secondary-button" type="button">重置</button>
+        </div>
+      </section>
+      <div class="control-note"><span id="mode-description">目标驱动 · 契约约束 · 验证后交付</span><span class="mono">SIMULATION ONLY</span></div>
+
+      <section class="workspace" aria-label="任务执行工作区">
+        <div class="run-column">
+          <article class="panel lifecycle-panel">
+            <div class="panel-heading"><div><span class="panel-index">01</span><h2>Execution loop</h2></div><span id="run-status" class="status-badge is-idle">待运行</span></div>
+            <div id="lifecycle" class="lifecycle">
+              <div class="phase" data-phase="intent"><span class="phase-number">01</span><div class="phase-copy"><strong>Intent</strong><small>明确目标与边界</small></div><span class="phase-state">waiting</span></div>
+              <div class="phase" data-phase="strategy"><span class="phase-number">02</span><div class="phase-copy"><strong>Strategy</strong><small>选择工具与完成策略</small></div><span class="phase-state">waiting</span></div>
+              <div class="phase" data-phase="plan"><span class="phase-number">03</span><div class="phase-copy"><strong>Plan</strong><small>生成可执行步骤与契约</small></div><span class="phase-state">waiting</span></div>
+              <div class="phase" data-phase="execute"><span class="phase-number">04</span><div class="phase-copy"><strong>Execute</strong><small>读取、计算并生成产物</small></div><span class="phase-state">waiting</span></div>
+              <div class="phase" data-phase="verify"><span class="phase-number">05</span><div class="phase-copy"><strong>Verify</strong><small>独立检查产出与目标</small></div><span class="phase-state">waiting</span></div>
+              <div class="phase" data-phase="audit"><span class="phase-number">06</span><div class="phase-copy"><strong>Audit</strong><small>记录副作用并封存轨迹</small></div><span class="phase-state">waiting</span></div>
+            </div>
+            <div class="recovery-slot" id="recovery-slot" hidden>
+              <div class="recovery-icon" aria-hidden="true">!</div>
+              <div><strong id="recovery-title">检测到可恢复失败</strong><p id="recovery-copy"></p></div>
+              <button id="recover-button" class="recovery-button" type="button">重新规划</button>
+            </div>
+          </article>
+
+          <article class="panel trace-panel">
+            <div class="panel-heading"><div><span class="panel-index">02</span><h2>Trace timeline</h2></div><span id="trace-count" class="mono muted">0 events</span></div>
+            <ol id="trace-list" class="trace-list" aria-label="任务事件时间线">
+              <li class="trace-empty">运行任务后，这里会记录每一次决策、动作和验证。</li>
+            </ol>
+          </article>
+
+          <article class="panel contract-panel">
+            <div class="panel-heading"><div><span class="panel-index">03</span><h2>Artifact Contract</h2></div><span class="contract-label">完成条件，而非点击清单</span></div>
+            <div class="contract-grid">
+              <div><span>产物</span><strong>invoice-summary.xlsx</strong></div>
+              <div><span>必需字段</span><strong class="mono">vendor · invoice_no · amount</strong></div>
+              <div><span>一致性</span><strong>明细合计 = 汇总合计</strong></div>
+              <div><span>证据</span><strong>可复算校验 + 文件指纹</strong></div>
+            </div>
+          </article>
+        </div>
+
+        <aside class="evidence-column" aria-label="产出与验证">
+          <article class="panel verdict-panel" id="verdict-panel" data-tone="idle">
+            <span class="field-label">任务判定</span>
+            <div class="verdict-main"><span class="verdict-symbol" id="verdict-symbol" aria-hidden="true">—</span><div><h2 id="verdict-title">等待任务开始</h2><p id="verdict-copy">完成条件将在执行前确定。</p></div></div>
+            <div class="verdict-meter" aria-hidden="true"><span></span></div>
+            <div class="verdict-meta"><span id="verdict-mode">GOALCUA</span><span id="verdict-confidence">confidence —</span></div>
+          </article>
+
+          <article class="panel artifact-panel">
+            <div class="panel-heading"><div><span class="panel-index">04</span><h2>Artifact</h2></div><span id="artifact-state" class="mini-badge">not created</span></div>
+            <div class="file-preview">
+              <div class="sheet" aria-hidden="true"><div class="sheet-head"><span></span><span></span><span></span></div><i></i><i></i><i></i><i></i><i class="is-total"></i></div>
+              <div class="file-details"><strong id="artifact-name">invoice-summary.xlsx</strong><span id="artifact-summary">等待生成 · 0 条记录</span><span id="artifact-hash" class="mono">sha256 —</span></div>
+            </div>
+            <table class="data-preview"><caption class="sr-only">模拟发票汇总表数据预览</caption><thead><tr><th>供应商</th><th>发票号</th><th class="align-right">金额</th></tr></thead><tbody id="preview-body"><tr><td colspan="3" class="empty-cell">暂无数据</td></tr></tbody></table>
+          </article>
+
+          <article class="panel evidence-panel">
+            <div class="panel-heading"><div><span class="panel-index">05</span><h2>Verification evidence</h2></div><span id="evidence-score" class="mono muted">0 / 4</span></div>
+            <ul id="evidence-list" class="evidence-list">
+              <li data-check="files"><span class="check-mark">·</span><div><strong>源文件完整性</strong><small>等待检查</small></div></li>
+              <li data-check="schema"><span class="check-mark">·</span><div><strong>Schema 校验</strong><small>等待检查</small></div></li>
+              <li data-check="totals"><span class="check-mark">·</span><div><strong>合计复算</strong><small>等待检查</small></div></li>
+              <li data-check="hash"><span class="check-mark">·</span><div><strong>产物指纹</strong><small>等待检查</small></div></li>
+            </ul>
+          </article>
+
+          <article class="panel effects-panel">
+            <div class="panel-heading"><div><span class="panel-index">06</span><h2>Side-effect report</h2></div><span id="effect-count" class="mono muted">0 effects</span></div>
+            <ul id="effects-list" class="effects-list"><li class="effects-empty">尚未发生写入操作。</li></ul>
+            <p class="effects-footnote">模拟产物写入隔离沙箱；源文件保持只读。</p>
+          </article>
+        </aside>
+      </section>
+
+      <section class="takeaway" aria-label="核心结论">
+        <span class="takeaway-label">THE DIFFERENCE</span>
+        <p>动作成功不等于任务成功<span>——只有达成目标、通过验证，并能解释过程，才算完成。</span></p>
+      </section>
+      <footer class="demo-footer"><span>GoalCUA · Local concept demo</span><span>无外部依赖 · 无真实文件写入 · 无网络请求</span></footer>
+      <div id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    </main>
+  </body>
+</html>

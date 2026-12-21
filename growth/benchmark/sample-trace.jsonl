@@ -1,0 +1,11 @@
+{"t":0.000,"type":"task.created","task_id":"invoice-summary-001","goal":"整理本月发票，生成可校验汇总表","mode":"reliable"}
+{"t":0.120,"type":"strategy.selected","strategy":"filesystem-api + deterministic-csv","reason":"读取合成 CSV，生成汇总 CSV，并由独立验证器检查"}
+{"t":0.480,"type":"observation.captured","source":"fixture:invoices.csv","records":3}
+{"t":0.910,"type":"action.executed","action":"generate_summary","status":"partial","note":"首次写入的汇总合计被模拟为 5480.00"}
+{"t":1.240,"type":"verification.failed","check":"totals","expected":"4480.00","actual":"5480.00","recoverable":true,"evidence_refs":["fixture:invoice-summary.csv","verifier:verify_sample.py"]}
+{"t":1.510,"type":"task.replanned","reason":"修正汇总合计，保留源数据与审计轨迹"}
+{"t":2.080,"type":"action.executed","action":"rewrite_summary","status":"ok"}
+{"t":2.460,"type":"artifact.created","name":"invoice-summary.csv","checksum":"sha256:da6ed7da262cc59bbf92dcce99d5c47996ae5429d323d022f7fe99e93ec9e8ed","evidence_refs":["fixture:invoice-summary.csv","verifier:verify_sample.py"]}
+{"t":3.020,"type":"verification.passed","checks":["schema","completeness","totals","checksum","artifact_schema","artifact_completeness","artifact_totals","artifact_checksum"],"evidence_count":8,"evidence_refs":["fixture:invoices.csv","fixture:invoice-summary.csv","verifier:verify_sample.py"]}
+{"t":3.340,"type":"side_effect.report","unexpected":0,"network_egress":0,"out_of_scope_writes":0}
+{"t":3.500,"type":"task.completed","status":"succeeded","human_interventions":0,"replay_handle":"replay://invoice-summary-001/run-001"}
