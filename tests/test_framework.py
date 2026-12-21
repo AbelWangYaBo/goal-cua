@@ -96,6 +96,33 @@ def test_framework_appends_kms_signature_hash_to_transparency(tmp_path, monkeypa
     int(captured["value"], 16)
 
 
+def test_framework_issues_dsse_receipt(tmp_path):
+    config = load_framework_config(Path("examples/full-framework.toml"))
+    config.keyring.directory = str(tmp_path / "keys")
+    config.kms.local_key_path = str(tmp_path / "kms_key.bin")
+    config.kms.public_key_path = str(tmp_path / "kms_public.pem")
+    config.telemetry.exporter_type = "memory"
+    framework = GoalCUAFramework(config)
+    envelope = framework.issue_dsse_receipt({"goal_id": "g-dsse"})
+    assert envelope["payloadType"] == "application/json"
+    assert envelope["signatures"][0]["keyid"]
+
+
+def test_framework_close_shuts_down_telemetry(tmp_path, monkeypatch):
+    config = load_framework_config(Path("examples/full-framework.toml"))
+    config.receipts.key_path = str(tmp_path / "receipt_key.pem")
+    config.keyring.directory = str(tmp_path / "keys")
+    config.telemetry.enabled = True
+    config.telemetry.exporter_type = "memory"
+    framework = GoalCUAFramework(config)
+    called = []
+    monkeypatch.setattr(framework.telemetry, "shutdown", lambda: called.append(True))
+    framework.close()
+    assert called == [True]
+    framework.close()
+    assert called == [True]
+
+
 def test_framework_route_respects_min_trust_and_security(tmp_path):
     config = load_framework_config(Path("examples/full-framework.toml"))
     config.receipts.key_path = str(tmp_path / "receipt_key.pem")

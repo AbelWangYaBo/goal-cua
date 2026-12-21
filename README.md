@@ -14,7 +14,7 @@ GoalCUA 是一个目标驱动、产出可验证的计算机使用执行层愿景
 - 作为其他 Agent 的 MCP 执行层；
 - 在明确边界内支持 RSI。
 
-> 当前处于 macOS 完整框架原型阶段。已实现 Artifact Contract、策略门禁、验证、副作用账本、审计回放、有边界 RSI、模型信任路由、macOS CUA 驱动、网络执行、签名收据、事务补偿、SoR 回读、密钥轮换、外部锚点、KMS 签名、透明日志与 VM 逃逸测试接口；不具备生产可用性。
+> 当前处于 macOS 完整框架原型阶段。已实现 Artifact Contract、策略门禁、验证、副作用账本、审计回放、有边界 RSI、模型信任路由、macOS CUA 驱动、网络执行、签名收据、事务补偿、SoR 回读、密钥轮换、外部锚点、KMS 签名、透明日志、VM 逃逸测试接口，并开始对齐 OpenTelemetry、DSSE、CloudEvents 与 in-toto/SLSA；不具备生产可用性。
 
 ## 核心原则
 
@@ -70,14 +70,14 @@ CUA 只是 Execute 层的一种执行器。官方 API、CLI、浏览器自动化
 
 - 愿景与 RFC：进行中
 - 本地核心原型：已实现 `v0.1.0`
-- macOS 完整框架：已实现 `v0.4.0`
+- macOS 完整框架：已实现 `v0.5.0`
 - GUI CUA 执行器：macOS 驱动已实现，真实端到端评测待完善
 - MCP 协议：核心工具已实现
 - 有边界 RSI：骨架已实现，离线评测与灰度发布待完善
 
 ## 本地核心原型
 
-市场对比与研究方向见 [docs/market-comparison.md](docs/market-comparison.md)，核心实现说明见 [docs/core-mvp.md](docs/core-mvp.md)，完整框架见 [docs/framework-v0.2.md](docs/framework-v0.2.md)，v0.3 基础设施见 [docs/framework-v0.3.md](docs/framework-v0.3.md)，v0.4 KMS/透明日志/VM 安全见 [docs/framework-v0.4.md](docs/framework-v0.4.md)，v0.4 复审记录见 [docs/review-v0.4.md](docs/review-v0.4.md)。
+市场对比与研究方向见 [docs/market-comparison.md](docs/market-comparison.md)，核心实现说明见 [docs/core-mvp.md](docs/core-mvp.md)，完整框架见 [docs/framework-v0.2.md](docs/framework-v0.2.md)，v0.3 基础设施见 [docs/framework-v0.3.md](docs/framework-v0.3.md)，v0.4 KMS/透明日志/VM 安全见 [docs/framework-v0.4.md](docs/framework-v0.4.md)，v0.5 标准对齐见 [docs/framework-v0.5.md](docs/framework-v0.5.md)，标准映射见 [docs/standards-map.md](docs/standards-map.md)，v0.5 复审记录见 [docs/review-v0.5.md](docs/review-v0.5.md)。
 
 当前 Python 包提供：
 

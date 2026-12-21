@@ -122,6 +122,14 @@ class VMAuditConfig:
 
 
 @dataclass
+class TelemetryConfig:
+    enabled: bool = False
+    exporter_type: str = "memory"
+    endpoint: str = ""
+    service_name: str = "goalcua"
+
+
+@dataclass
 class FrameworkConfig:
     name: str
     platform: str
@@ -139,6 +147,7 @@ class FrameworkConfig:
     kms: KMSConfig
     transparency: TransparencyConfig
     vm_audit: VMAuditConfig
+    telemetry: TelemetryConfig
 
 
 @dataclass
@@ -220,6 +229,10 @@ def load_framework_config(path: str | Path) -> FrameworkConfig:
     kms = data.get("kms", {})
     transparency = data.get("transparency", {})
     vm_audit = data.get("vm_audit", {})
+    telemetry = data.get("telemetry", {})
+    telemetry_exporter = _string(telemetry.get("exporter_type", "memory"), "telemetry.exporter_type")
+    if telemetry_exporter not in {"memory", "otlp"}:
+        raise ValueError("telemetry.exporter_type must be memory or otlp")
     kms_provider = _string(kms.get("provider", "local"), "kms.provider")
     transparency_url = _string(transparency.get("url", ""), "transparency.url")
     vm_port = _int(vm_audit.get("port", 2222), "vm_audit.port")
@@ -294,6 +307,12 @@ def load_framework_config(path: str | Path) -> FrameworkConfig:
             port=vm_port,
             username=_string(vm_audit.get("username", "goalcua"), "vm_audit.username"),
             key_path=_resolve_path(vm_key_path, base, "vm_audit.key_path") if vm_key_path else "",
+        ),
+        telemetry=TelemetryConfig(
+            enabled=_bool(telemetry.get("enabled", False), "telemetry.enabled"),
+            exporter_type=telemetry_exporter,
+            endpoint=_string(telemetry.get("endpoint", ""), "telemetry.endpoint"),
+            service_name=_string(telemetry.get("service_name", "goalcua"), "telemetry.service_name"),
         ),
     )
 

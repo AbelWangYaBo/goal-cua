@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "goalcua"
-version = "0.4.0"
+version = "0.5.0"
 description = "Goal-driven computer use with artifact contracts, verification, audit and bounded RSI."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,6 +15,9 @@ dependencies = [
     "cryptography==51.0.1",
     "fastapi>=0.168.3",
     "mcp==1.30.0",
+    "opentelemetry-api>=1.46.2",
+    "opentelemetry-exporter-otlp>=1.46.2",
+    "opentelemetry-sdk>=1.46.2",
     "paramiko>=5.1.0",
     "pyobjc-framework-applicationservices==13.1",
     "pyobjc-framework-cocoa==13.1",

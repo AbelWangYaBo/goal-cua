@@ -90,3 +90,9 @@ host = "127.0.0.1"
 port = 2222
 username = "goalcua"
 key_path = ""
+
+[telemetry]
+enabled = false
+exporter_type = "memory"
+endpoint = ""
+service_name = "goalcua"

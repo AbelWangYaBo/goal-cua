@@ -23,6 +23,9 @@ from .vm_sandbox import VMSandbox, UTMVMRunner
 from .kms import AWSKMSSigner, KMSReceiptSigner, LocalSoftwareSigner
 from .transparency_client import TransparencyHTTPClient
 from .vm_security import SSHVMExecutor, VMEscapeTestRunner, default_probes
+from .dsse import DSSESigner
+from .events import CloudEvent
+from .telemetry import NullTelemetry, Telemetry
 
 
 class GoalCUAFramework:
@@ -38,6 +41,7 @@ class GoalCUAFramework:
         self.transport = transport
         self.max_response_bytes = 10 * 1024 * 1024
         self.total_timeout = 30
+        self._telemetry: Telemetry | None = None
 
     @property
     def signer(self) -> ReceiptSigner:
@@ -106,6 +110,14 @@ class GoalCUAFramework:
         for probe in default_probes():
             runner.register(probe)
         return runner
+
+    @property
+    def telemetry(self) -> Telemetry:
+        if not self.config.telemetry.enabled:
+            return NullTelemetry()
+        if self._telemetry is None:
+            self._telemetry = Telemetry(self.config.telemetry.service_name, self.config.telemetry.exporter_type, self.config.telemetry.endpoint or None)
+        return self._telemetry
 
     @classmethod
     def from_file(cls, path: str | Path, driver: Driver | None = None) -> "GoalCUAFramework":
@@ -228,12 +240,23 @@ class GoalCUAFramework:
             return {"status": "anchoring_failed", "receipt": receipt, "reason": str(exc)}
         return receipt
 
-    def issue_kms_receipt(self, payload: dict[str, Any]) -> dict[str, Any]:
-        receipt = KMSReceiptSigner(self.kms_signer).sign(payload)
+    def issue_kms_receipt(self, payload: dict[str, Any], traceparent: str | None = None) -> dict[str, Any]:
+        with self.telemetry.span("goalcua.receipt.issue", {"goal.id": payload.get("goal_id", "")}, parent_traceparent=traceparent):
+            receipt = KMSReceiptSigner(self.kms_signer).sign(payload)
+            if self.config.transparency.enabled:
+                receipt_hash = hashlib.sha256(receipt["signature"].encode("ascii")).hexdigest()
+                receipt["transparency"] = self.transparency.append(receipt_hash)
+            return receipt
+
+    def issue_dsse_receipt(self, payload: dict[str, Any]) -> dict[str, Any]:
+        envelope = DSSESigner(self.kms_signer).sign(payload)
         if self.config.transparency.enabled:
-            receipt_hash = hashlib.sha256(receipt["signature"].encode("ascii")).hexdigest()
-            receipt["transparency"] = self.transparency.append(receipt_hash)
-        return receipt
+            envelope_hash = hashlib.sha256(json.dumps(envelope, sort_keys=True).encode("utf-8")).hexdigest()
+            envelope["transparency"] = self.transparency.append(envelope_hash)
+        return envelope
+
+    def event(self, event_type: str, data: dict[str, Any]) -> CloudEvent:
+        return CloudEvent.create("/goalcua", event_type, data, traceparent=self.telemetry.traceparent())
 
     def _spool_receipt(self, receipt: dict[str, Any]) -> None:
         path = Path(self.config.keyring.directory).parent / "receipts.jsonl"
@@ -255,6 +278,9 @@ class GoalCUAFramework:
     def close(self) -> None:
         if self.driver is not None and hasattr(self.driver, "close"):
             self.driver.close()
+        if self._telemetry is not None:
+            self._telemetry.shutdown()
+            self._telemetry = None
 
     def __enter__(self) -> "GoalCUAFramework":
         return self

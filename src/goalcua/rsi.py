@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import hashlib
 import os
 import shutil
 import subprocess
 import tempfile
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
+from .attestations import InTotoStatement, SLSAProvenance
 from pathlib import PurePosixPath
 
 FORBIDDEN_SEGMENTS = ("policy", "network", "permission", "safety", "executor", "audit", "trace", "update", "sign")
@@ -67,6 +71,7 @@ class CanaryResult:
     status: str
     evaluation: EvaluationResult
     reason: str = ""
+    provenance: dict | None = None
 
 
 class CanaryDeployer:
@@ -81,7 +86,26 @@ class CanaryDeployer:
     def _write_state(self, state: dict) -> None:
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
 
-    def promote(self, candidate: str, eval_command: list[str]) -> CanaryResult:
+    @staticmethod
+    def _artifact_digest(path: Path) -> str:
+        if path.is_file():
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+        if path.is_dir():
+            digest = hashlib.sha256()
+            for child in sorted(path.rglob("*")):
+                if child.is_file():
+                    name = str(child.relative_to(path)).encode("utf-8")
+                    content = child.read_bytes()
+                    digest.update(b"F")
+                    digest.update(len(name).to_bytes(8, "big"))
+                    digest.update(name)
+                    digest.update(len(content).to_bytes(8, "big"))
+                    digest.update(content)
+            return digest.hexdigest()
+        raise ValueError("artifact path does not exist")
+
+    def promote(self, candidate: str, eval_command: list[str], artifact_path: str | Path) -> CanaryResult:
+        started_on = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         previous = self._read_state()
         backup = Path(tempfile.mkdtemp(prefix="goalcua-canary-", dir=str(self.root.parent)))
         shutil.copytree(self.root, backup / "root")
@@ -91,9 +115,15 @@ class CanaryDeployer:
         except Exception as exc:
             evaluation = EvaluationResult(False, -1, "", str(exc))
         if evaluation.passed:
-            shutil.rmtree(backup)
-            self._write_state({"active": candidate, "canary": False})
-            return CanaryResult("promoted", evaluation)
+            try:
+                artifact = Path(artifact_path)
+                provenance = InTotoStatement.create(artifact.name, self._artifact_digest(artifact), SLSAProvenance("https://goalcua.local/builder", {"candidate": candidate, "eval_command": eval_command, "artifact_path": str(artifact)}, invocation_id=str(uuid.uuid4()), started_on=started_on, finished_on=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")))
+            except Exception as exc:
+                evaluation = EvaluationResult(False, -1, "", str(exc))
+            else:
+                shutil.rmtree(backup)
+                self._write_state({"active": candidate, "canary": False})
+                return CanaryResult("promoted", evaluation, provenance=provenance)
         shutil.rmtree(self.root)
         shutil.copytree(backup / "root", self.root)
         shutil.rmtree(backup)
