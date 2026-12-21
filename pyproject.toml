@@ -4,24 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "goalcua"
-version = "0.3.0"
+version = "0.4.0"
 description = "Goal-driven computer use with artifact contracts, verification, audit and bounded RSI."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
+    "boto3>=1.45.5",
     "cryptography==51.0.1",
+    "fastapi>=0.168.3",
     "mcp==1.30.0",
+    "paramiko>=5.1.0",
     "pyobjc-framework-applicationservices==13.1",
     "pyobjc-framework-cocoa==13.1",
     "pyobjc-framework-quartz==13.1",
+    "uvicorn>=0.58.0",
 ]
 
 [project.scripts]
 goalcua = "goalcua.cli:main"
 goalcua-mcp = "goalcua.mcp_server:main"
 goalcua-framework = "goalcua.framework_cli:main"
+goalcua-transparency-log = "goalcua.transparency_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

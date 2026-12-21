@@ -75,3 +75,18 @@ vm_name = "goalcua-vm"
 root = "runs/rsi"
 allowed_commands = ["uv", "python", "python3", "pytest"]
 approval_public_key = ".goalcua/approval_public.pem"
+
+[kms]
+provider = "local"
+local_key_path = ".goalcua/kms_key.bin"
+public_key_path = ".goalcua/kms_public.pem"
+
+[transparency]
+enabled = false
+url = "http://127.0.0.1:8080"
+
+[vm_audit]
+host = "127.0.0.1"
+port = 2222
+username = "goalcua"
+key_path = ""

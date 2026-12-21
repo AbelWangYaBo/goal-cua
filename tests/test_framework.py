@@ -65,6 +65,37 @@ def test_anchor_failure_still_spools_receipt(tmp_path, monkeypatch):
     assert (tmp_path / "receipts.jsonl").exists()
 
 
+def test_framework_issues_kms_receipt(tmp_path):
+    config = load_framework_config(Path("examples/full-framework.toml"))
+    config.receipts.key_path = str(tmp_path / "receipt_key.pem")
+    config.keyring.directory = str(tmp_path / "keys")
+    config.kms.local_key_path = str(tmp_path / "kms_key.bin")
+    config.kms.public_key_path = str(tmp_path / "kms_public.pem")
+    framework = GoalCUAFramework(config)
+    receipt = framework.issue_kms_receipt({"goal_id": "g-kms"})
+    assert receipt["algorithm"] == "ed25519"
+    assert receipt["key_id"]
+    assert Path(config.kms.public_key_path).exists()
+
+
+def test_framework_appends_kms_signature_hash_to_transparency(tmp_path, monkeypatch):
+    config = load_framework_config(Path("examples/full-framework.toml"))
+    config.keyring.directory = str(tmp_path / "keys")
+    config.kms.local_key_path = str(tmp_path / "kms_key.bin")
+    config.kms.public_key_path = str(tmp_path / "kms_public.pem")
+    config.transparency.enabled = True
+    framework = GoalCUAFramework(config)
+    captured = {}
+    class FakeTransparency:
+        def append(self, value):
+            captured["value"] = value
+            return {"sequence": 1}
+    monkeypatch.setattr("goalcua.framework.TransparencyHTTPClient", lambda url: FakeTransparency())
+    framework.issue_kms_receipt({"goal_id": "g"})
+    assert len(captured["value"]) == 64
+    int(captured["value"], 16)
+
+
 def test_framework_route_respects_min_trust_and_security(tmp_path):
     config = load_framework_config(Path("examples/full-framework.toml"))
     config.receipts.key_path = str(tmp_path / "receipt_key.pem")

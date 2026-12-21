@@ -20,6 +20,9 @@ from .keys import KeyRing, ReceiptVerifier
 from .anchors import FileAnchor, HTTPSAnchor
 from .sor import FileSystemSoR, SQLiteSoR, Reconciler
 from .vm_sandbox import VMSandbox, UTMVMRunner
+from .kms import AWSKMSSigner, KMSReceiptSigner, LocalSoftwareSigner
+from .transparency_client import TransparencyHTTPClient
+from .vm_security import SSHVMExecutor, VMEscapeTestRunner, default_probes
 
 
 class GoalCUAFramework:
@@ -30,6 +33,7 @@ class GoalCUAFramework:
         self.sandbox = MacOSSandbox()
         self._signer: ReceiptSigner | None = None
         self._keyring: KeyRing | None = None
+        self._kms_signer = None
         self.driver = driver
         self.transport = transport
         self.max_response_bytes = 10 * 1024 * 1024
@@ -68,6 +72,40 @@ class GoalCUAFramework:
         if not self.config.vm.enabled:
             raise ValueError("VM sandbox is disabled")
         return VMSandbox(UTMVMRunner(), self.config.vm.vm_name)
+
+    @property
+    def kms_signer(self):
+        if self._kms_signer is not None:
+            return self._kms_signer
+        if self.config.kms.provider == "local":
+            self._kms_signer = LocalSoftwareSigner.load_or_create(self.config.kms.local_key_path)
+        elif self.config.kms.provider == "aws":
+            import boto3
+
+            client = boto3.client("kms", region_name=self.config.kms.region)
+            described = client.describe_key(KeyId=self.config.kms.key_id)
+            key_arn = described["KeyMetadata"]["Arn"]
+            public = client.get_public_key(KeyId=key_arn)
+            self._kms_signer = AWSKMSSigner(client, key_arn, public["PublicKey"])
+        else:
+            raise ValueError("unsupported KMS provider")
+        public_path = Path(self.config.kms.public_key_path)
+        public_path.parent.mkdir(parents=True, exist_ok=True)
+        public_path.write_bytes(self._kms_signer.public_key_pem())
+        return self._kms_signer
+
+    @property
+    def transparency(self) -> TransparencyHTTPClient:
+        if not self.config.transparency.enabled:
+            raise ValueError("transparency log is disabled")
+        return TransparencyHTTPClient(self.config.transparency.url)
+
+    @property
+    def vm_audit(self) -> VMEscapeTestRunner:
+        runner = VMEscapeTestRunner(SSHVMExecutor(self.config.vm_audit.host, self.config.vm_audit.port, self.config.vm_audit.username, self.config.vm_audit.key_path or None))
+        for probe in default_probes():
+            runner.register(probe)
+        return runner
 
     @classmethod
     def from_file(cls, path: str | Path, driver: Driver | None = None) -> "GoalCUAFramework":
@@ -188,6 +226,13 @@ class GoalCUAFramework:
             receipt["anchor"] = self.anchor.anchor(receipt["signature"])
         except Exception as exc:
             return {"status": "anchoring_failed", "receipt": receipt, "reason": str(exc)}
+        return receipt
+
+    def issue_kms_receipt(self, payload: dict[str, Any]) -> dict[str, Any]:
+        receipt = KMSReceiptSigner(self.kms_signer).sign(payload)
+        if self.config.transparency.enabled:
+            receipt_hash = hashlib.sha256(receipt["signature"].encode("ascii")).hexdigest()
+            receipt["transparency"] = self.transparency.append(receipt_hash)
         return receipt
 
     def _spool_receipt(self, receipt: dict[str, Any]) -> None:

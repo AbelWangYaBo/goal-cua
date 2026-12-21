@@ -1,0 +1,23 @@
+services:
+  transparency-log:
+    build:
+      context: ../..
+      dockerfile: deploy/transparency-log/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - transparency-data:/data
+    environment:
+      GOALCUA_LOG_PATH: /data/log.jsonl
+      GOALCUA_LOG_KEY: /data/signing_key.bin
+      GOALCUA_LOG_TOKEN: ${GOALCUA_LOG_TOKEN:?set GOALCUA_LOG_TOKEN}
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  transparency-data:

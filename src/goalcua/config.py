@@ -99,6 +99,29 @@ class RSIConfig:
 
 
 @dataclass
+class KMSConfig:
+    provider: str = "local"
+    key_id: str = ""
+    region: str = ""
+    local_key_path: str = ".goalcua/kms_key.bin"
+    public_key_path: str = ".goalcua/kms_public.pem"
+
+
+@dataclass
+class TransparencyConfig:
+    enabled: bool = False
+    url: str = ""
+
+
+@dataclass
+class VMAuditConfig:
+    host: str = "127.0.0.1"
+    port: int = 2222
+    username: str = "goalcua"
+    key_path: str = ""
+
+
+@dataclass
 class FrameworkConfig:
     name: str
     platform: str
@@ -113,6 +136,9 @@ class FrameworkConfig:
     sor: SORConfig
     vm: VMConfig
     rsi: RSIConfig
+    kms: KMSConfig
+    transparency: TransparencyConfig
+    vm_audit: VMAuditConfig
 
 
 @dataclass
@@ -191,6 +217,21 @@ def load_framework_config(path: str | Path) -> FrameworkConfig:
     sor = data.get("sor", {})
     vm = data.get("vm", {})
     rsi = data.get("rsi", {})
+    kms = data.get("kms", {})
+    transparency = data.get("transparency", {})
+    vm_audit = data.get("vm_audit", {})
+    kms_provider = _string(kms.get("provider", "local"), "kms.provider")
+    transparency_url = _string(transparency.get("url", ""), "transparency.url")
+    vm_port = _int(vm_audit.get("port", 2222), "vm_audit.port")
+    vm_key_path = _string(vm_audit.get("key_path", ""), "vm_audit.key_path")
+    if kms_provider not in {"local", "aws"}:
+        raise ValueError("kms.provider must be local or aws")
+    if transparency.get("enabled", False):
+        parsed_transparency = urlparse(transparency_url)
+        if parsed_transparency.scheme not in {"http", "https"} or not parsed_transparency.hostname or parsed_transparency.username is not None:
+            raise ValueError("transparency.url must be a valid HTTP(S) URL without userinfo")
+    if not 1 <= vm_port <= 65535:
+        raise ValueError("vm_audit.port must be between 1 and 65535")
     anchor_type = _string(anchor.get("type", "file"), "anchor.type")
     sor_type = _string(sor.get("type", "filesystem"), "sor.type")
     vm_runner = _string(vm.get("runner", "utm"), "vm.runner")
@@ -236,6 +277,23 @@ def load_framework_config(path: str | Path) -> FrameworkConfig:
             root=_resolve_path(rsi.get("root", "runs/rsi"), base, "rsi.root"),
             allowed_commands=_strings(rsi.get("allowed_commands", ["uv", "python", "python3", "pytest"]), "rsi.allowed_commands"),
             approval_public_key=_resolve_path(rsi.get("approval_public_key", ".goalcua/approval_public.pem"), base, "rsi.approval_public_key"),
+        ),
+        kms=KMSConfig(
+            provider=kms_provider,
+            key_id=_string(kms.get("key_id", ""), "kms.key_id"),
+            region=_string(kms.get("region", ""), "kms.region"),
+            local_key_path=_resolve_path(kms.get("local_key_path", ".goalcua/kms_key.bin"), base, "kms.local_key_path"),
+            public_key_path=_resolve_path(kms.get("public_key_path", ".goalcua/kms_public.pem"), base, "kms.public_key_path"),
+        ),
+        transparency=TransparencyConfig(
+            enabled=_bool(transparency.get("enabled", False), "transparency.enabled"),
+            url=transparency_url,
+        ),
+        vm_audit=VMAuditConfig(
+            host=_string(vm_audit.get("host", "127.0.0.1"), "vm_audit.host"),
+            port=vm_port,
+            username=_string(vm_audit.get("username", "goalcua"), "vm_audit.username"),
+            key_path=_resolve_path(vm_key_path, base, "vm_audit.key_path") if vm_key_path else "",
         ),
     )
 
