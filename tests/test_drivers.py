@@ -43,3 +43,19 @@ def test_macos_driver_fails_closed_when_app_unknown(monkeypatch):
     monkeypatch.setattr(driver, "_active_app", lambda: None)
     result = driver.execute({"verb": "click", "x": 1, "y": 1, "observation_id": "obs-1"})
     assert result["status"] == "blocked"
+
+
+def test_macos_driver_open_requires_observation(monkeypatch):
+    driver = MacOSDriver(enable_input=True)
+    monkeypatch.setattr(driver, "_active_app", lambda: "FixtureApp")
+    result = driver.execute({"verb": "open", "target": "FixtureApp"})
+    assert result["status"] == "blocked"
+
+
+def test_macos_driver_open_rejects_url_and_arbitrary_path(monkeypatch):
+    driver = MacOSDriver(enable_input=True)
+    driver._last_observation = Observation(observation_id="obs", active_app="FixtureApp")
+    monkeypatch.setattr(driver, "_active_app", lambda: "FixtureApp")
+    for target in ("https://example.com/Safari.app", "/tmp/Safari.app"):
+        result = driver.execute({"verb": "open", "target": target, "observation_id": "obs", "expected_active_app": "FixtureApp"})
+        assert result["status"] == "blocked"

@@ -26,6 +26,8 @@ from .vm_security import SSHVMExecutor, VMEscapeTestRunner, default_probes
 from .dsse import DSSESigner
 from .events import CloudEvent
 from .telemetry import NullTelemetry, Telemetry
+from .model_client import ModelClient
+from .computer_runner import ComputerGoal, ComputerTaskRunner
 
 
 class GoalCUAFramework:
@@ -42,6 +44,7 @@ class GoalCUAFramework:
         self.max_response_bytes = 10 * 1024 * 1024
         self.total_timeout = 30
         self._telemetry: Telemetry | None = None
+        self._model_client: ModelClient | None = None
 
     @property
     def signer(self) -> ReceiptSigner:
@@ -118,6 +121,19 @@ class GoalCUAFramework:
         if self._telemetry is None:
             self._telemetry = Telemetry(self.config.telemetry.service_name, self.config.telemetry.exporter_type, self.config.telemetry.endpoint or None)
         return self._telemetry
+
+    @property
+    def model_client(self) -> ModelClient:
+        if self._model_client is None:
+            self._model_client = ModelClient(
+                timeout=self.total_timeout,
+                max_response_bytes=self.max_response_bytes,
+                transport=self.transport,
+            )
+        return self._model_client
+
+    def run_computer_goal(self, goal: ComputerGoal, driver: Driver, trace_path: str | Path | None = None) -> ComputerTaskResult:
+        return ComputerTaskRunner(self, driver, goal, trace_path).run()
 
     @classmethod
     def from_file(cls, path: str | Path, driver: Driver | None = None) -> "GoalCUAFramework":

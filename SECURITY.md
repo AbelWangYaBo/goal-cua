@@ -1,6 +1,6 @@
 # Security
 
-GoalCUA 当前提供 macOS 完整框架原型 `v0.5.0`，包含 CSV 产物任务、macOS CUA 驱动、网络执行、签名收据、事务补偿、SoR 回读、密钥轮换、外部锚点、KMS 签名、透明日志、VM 逃逸测试接口，以及 OpenTelemetry、DSSE、CloudEvents、in-toto/SLSA 标准对齐。
+GoalCUA 当前提供 macOS 完整框架原型 `v0.6.0`，包含 CSV 产物任务、OpenAI-compatible 模型客户端、macOS CUA 严格闭环、网络执行、签名收据、事务补偿、SoR 回读、密钥轮换、外部锚点、KMS 签名、透明日志、VM 逃逸测试接口，以及 OpenTelemetry、DSSE、CloudEvents、in-toto/SLSA 标准对齐。
 
 当前已实现：
 

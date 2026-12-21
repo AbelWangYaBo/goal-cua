@@ -44,6 +44,7 @@ class AuditTrace:
             handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
+            os.chmod(self.path, 0o600)
         self.previous_hash = record["hash"]
         return record
 
