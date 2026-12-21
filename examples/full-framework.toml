@@ -54,3 +54,24 @@ allow_network = false
 
 [receipts]
 key_path = ".goalcua/receipt_key.pem"
+
+[keyring]
+directory = ".goalcua/keys"
+
+[anchor]
+type = "file"
+path = ".goalcua/anchor.jsonl"
+
+[sor]
+type = "filesystem"
+root = "examples/out"
+
+[vm]
+enabled = false
+runner = "utm"
+vm_name = "goalcua-vm"
+
+[rsi]
+root = "runs/rsi"
+allowed_commands = ["uv", "python", "python3", "pytest"]
+approval_public_key = ".goalcua/approval_public.pem"

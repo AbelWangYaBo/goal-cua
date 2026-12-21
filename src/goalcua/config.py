@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tomllib
+import os
 from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
@@ -65,6 +66,39 @@ class ReceiptConfig:
 
 
 @dataclass
+class KeyRingConfig:
+    directory: str = ".goalcua/keys"
+
+
+@dataclass
+class AnchorConfig:
+    type: str = "file"
+    path: str = ".goalcua/anchor.jsonl"
+    url: str = ""
+    allowed_hosts: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SORConfig:
+    type: str = "filesystem"
+    root: str = "examples/out"
+
+
+@dataclass
+class VMConfig:
+    enabled: bool = False
+    runner: str = "utm"
+    vm_name: str = "goalcua-vm"
+
+
+@dataclass
+class RSIConfig:
+    root: str = "runs/rsi"
+    allowed_commands: list[str] = field(default_factory=lambda: ["uv", "python", "python3", "pytest"])
+    approval_public_key: str = ".goalcua/approval_public.pem"
+
+
+@dataclass
 class FrameworkConfig:
     name: str
     platform: str
@@ -74,6 +108,11 @@ class FrameworkConfig:
     network: NetworkConfig
     sandbox: SandboxConfig
     receipts: ReceiptConfig
+    keyring: KeyRingConfig
+    anchor: AnchorConfig
+    sor: SORConfig
+    vm: VMConfig
+    rsi: RSIConfig
 
 
 @dataclass
@@ -104,8 +143,21 @@ def _strings(value: Any, name: str) -> list[str]:
     return value
 
 
+def _string(value: Any, name: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{name} must be a string")
+    return value
+
+
+def _resolve_path(value: Any, base: Path, name: str) -> str:
+    path = Path(_string(value, name)).expanduser()
+    return os.path.abspath(path if path.is_absolute() else base / path)
+
+
 def load_framework_config(path: str | Path) -> FrameworkConfig:
-    data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    config_path = Path(path).resolve()
+    data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    base = config_path.parent
     framework = data.get("framework", {})
     models = [
         ModelEndpoint(
@@ -134,6 +186,20 @@ def load_framework_config(path: str | Path) -> FrameworkConfig:
     network = data.get("network", {})
     sandbox = data.get("sandbox", {})
     receipts = data.get("receipts", {})
+    keyring = data.get("keyring", {})
+    anchor = data.get("anchor", {})
+    sor = data.get("sor", {})
+    vm = data.get("vm", {})
+    rsi = data.get("rsi", {})
+    anchor_type = _string(anchor.get("type", "file"), "anchor.type")
+    sor_type = _string(sor.get("type", "filesystem"), "sor.type")
+    vm_runner = _string(vm.get("runner", "utm"), "vm.runner")
+    if anchor_type not in {"file", "https"}:
+        raise ValueError("anchor.type must be file or https")
+    if sor_type not in {"filesystem", "sqlite"}:
+        raise ValueError("sor.type must be filesystem or sqlite")
+    if vm_runner != "utm":
+        raise ValueError("vm.runner must be utm")
     return FrameworkConfig(
         name=framework.get("name", "GoalCUA"),
         platform=framework.get("platform", "macos"),
@@ -152,7 +218,25 @@ def load_framework_config(path: str | Path) -> FrameworkConfig:
             allowed_writes=_strings(sandbox.get("allowed_writes", []), "sandbox.allowed_writes"),
             allow_network=_bool(sandbox.get("allow_network", False), "sandbox.allow_network"),
         ),
-        receipts=ReceiptConfig(key_path=receipts.get("key_path", "~/.goalcua/receipt_key.pem")),
+        receipts=ReceiptConfig(key_path=_resolve_path(receipts.get("key_path", "~/.goalcua/receipt_key.pem"), base, "receipts.key_path")),
+        keyring=KeyRingConfig(directory=_resolve_path(keyring.get("directory", ".goalcua/keys"), base, "keyring.directory")),
+        anchor=AnchorConfig(
+            type=anchor_type,
+            path=_resolve_path(anchor.get("path", ".goalcua/anchor.jsonl"), base, "anchor.path"),
+            url=_string(anchor.get("url", ""), "anchor.url"),
+            allowed_hosts=_strings(anchor.get("allowed_hosts", []), "anchor.allowed_hosts"),
+        ),
+        sor=SORConfig(type=sor_type, root=_resolve_path(sor.get("root", "examples/out"), base, "sor.root")),
+        vm=VMConfig(
+            enabled=_bool(vm.get("enabled", False), "vm.enabled"),
+            runner=vm_runner,
+            vm_name=_string(vm.get("vm_name", "goalcua-vm"), "vm.vm_name"),
+        ),
+        rsi=RSIConfig(
+            root=_resolve_path(rsi.get("root", "runs/rsi"), base, "rsi.root"),
+            allowed_commands=_strings(rsi.get("allowed_commands", ["uv", "python", "python3", "pytest"]), "rsi.allowed_commands"),
+            approval_public_key=_resolve_path(rsi.get("approval_public_key", ".goalcua/approval_public.pem"), base, "rsi.approval_public_key"),
+        ),
     )
 
 

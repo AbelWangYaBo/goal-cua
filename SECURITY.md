@@ -1,6 +1,6 @@
 # Security
 
-GoalCUA 当前提供 macOS 完整框架原型 `v0.2.0`，包含 CSV 产物任务、macOS CUA 驱动、网络执行、签名收据、事务补偿与沙箱接口。
+GoalCUA 当前提供 macOS 完整框架原型 `v0.3.0`，包含 CSV 产物任务、macOS CUA 驱动、网络执行、签名收据、事务补偿、SoR 回读、密钥轮换、外部锚点与 VM 沙箱接口。
 
 当前已实现：
 
@@ -14,8 +14,9 @@ GoalCUA 当前提供 macOS 完整框架原型 `v0.2.0`，包含 CSV 产物任务
 
 当前限制：
 
-- 哈希链可检测意外篡改，但不能抵抗能重算整条链的攻击者；签名收据已实现，但密钥轮换、外部锚点与 KMS/HSM 尚未实现。
+- 哈希链可检测意外篡改，但不能抵抗能重算整条链的攻击者；签名收据、密钥轮换与文件/HTTPS 外部锚点已实现，KMS/HSM 尚未集成。
+- RSI 评测、收据、密钥轮换、锚点、SoR 与 VM 操作只通过可信操作员/CI 的库 API 调用；Agent 可调用 CLI 仅保留模型路由与 sandbox profile 生成。
 - MCP 公共工具只接受可信合同根目录内的 Contract。
-- 尚不支持 system-of-record API、生产 VM 沙箱、多租户治理或完整 GUI 端到端评测。
+- 已提供 FileSystem/SQLite SoR 与 VM 沙箱接口，但尚未完成生产 VM 逃逸测试、多租户治理或真实 GUI 端到端评测。
 
 如发现安全问题，请通过 GitHub 的私有安全报告功能联系维护者，不要公开包含敏感细节。

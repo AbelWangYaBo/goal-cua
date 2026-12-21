@@ -43,6 +43,8 @@
 
 ## CLI
 
+以下是 v0.2 历史接口；v0.3 起 Agent-facing CLI 仅保留模型路由与 sandbox profile，收据等敏感操作改为可信操作员/CI 库 API。
+
 ```bash
 uv run goalcua-framework --config examples/full-framework.toml route \
   --capabilities vision --data-class confidential --priority latency

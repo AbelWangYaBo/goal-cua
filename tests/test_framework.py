@@ -22,9 +22,47 @@ def test_framework_routes_and_delegates_driver(tmp_path):
 def test_framework_issues_verifiable_receipt(tmp_path):
     config = load_framework_config(Path("examples/full-framework.toml"))
     config.receipts.key_path = str(tmp_path / "receipt_key.pem")
+    config.keyring.directory = str(tmp_path / "keys")
+    config.anchor.path = str(tmp_path / "anchor.jsonl")
     framework = GoalCUAFramework(config)
     receipt = framework.issue_receipt({"goal_id": "g-1"})
-    assert framework.signer.verify({"goal_id": "g-1"}, receipt)
+    assert framework.receipt_verifier.verify({"goal_id": "g-1"}, {k: v for k, v in receipt.items() if k != "anchor"})
+
+
+def test_framework_issues_anchored_receipt_and_reads_back(tmp_path):
+    config = load_framework_config(Path("examples/full-framework.toml"))
+    config.receipts.key_path = str(tmp_path / "receipt_key.pem")
+    config.keyring.directory = str(tmp_path / "keys")
+    config.anchor.path = str(tmp_path / "anchor.jsonl")
+    config.sor.root = str(tmp_path)
+    (tmp_path / "record.txt").write_text("saved", encoding="utf-8")
+    framework = GoalCUAFramework(config)
+    receipt = framework.issue_receipt({"goal_id": "g-1"})
+    assert receipt["anchor"]["sequence"] == 1
+    assert framework.receipt_verifier.verify({"goal_id": "g-1"}, {k: v for k, v in receipt.items() if k != "anchor"})
+    assert framework.read_back("record.txt")["content"] == "saved"
+
+
+def test_vm_commands_are_blocked_when_disabled(tmp_path):
+    config = load_framework_config(Path("examples/full-framework.toml"))
+    config.receipts.key_path = str(tmp_path / "receipt_key.pem")
+    framework = GoalCUAFramework(config)
+    with pytest.raises(ValueError):
+        _ = framework.vm
+
+
+def test_anchor_failure_still_spools_receipt(tmp_path, monkeypatch):
+    config = load_framework_config(Path("examples/full-framework.toml"))
+    config.receipts.key_path = str(tmp_path / "receipt_key.pem")
+    config.keyring.directory = str(tmp_path / "keys")
+    config.anchor.path = str(tmp_path / "anchor.jsonl")
+    framework = GoalCUAFramework(config)
+    def broken_anchor(self, value):
+        raise RuntimeError("anchor down")
+    monkeypatch.setattr("goalcua.framework.FileAnchor.anchor", broken_anchor)
+    result = framework.issue_receipt({"goal_id": "g-1"})
+    assert result["status"] == "anchoring_failed"
+    assert (tmp_path / "receipts.jsonl").exists()
 
 
 def test_framework_route_respects_min_trust_and_security(tmp_path):

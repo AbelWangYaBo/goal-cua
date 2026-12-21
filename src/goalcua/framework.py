@@ -7,6 +7,8 @@ import httpx
 import hashlib
 import time
 import base64
+import json
+import os
 
 from .config import DataClass, FrameworkConfig, ModelRouter, SecurityLevel, load_framework_config
 from .drivers.base import Driver
@@ -14,6 +16,10 @@ from .network import NetworkExecutor, NetworkRequest
 from .receipts import ReceiptSigner
 from .sandbox import MacOSSandbox
 from .transactions import SideEffectTransaction
+from .keys import KeyRing, ReceiptVerifier
+from .anchors import FileAnchor, HTTPSAnchor
+from .sor import FileSystemSoR, SQLiteSoR, Reconciler
+from .vm_sandbox import VMSandbox, UTMVMRunner
 
 
 class GoalCUAFramework:
@@ -23,6 +29,7 @@ class GoalCUAFramework:
         self.network = NetworkExecutor(config)
         self.sandbox = MacOSSandbox()
         self._signer: ReceiptSigner | None = None
+        self._keyring: KeyRing | None = None
         self.driver = driver
         self.transport = transport
         self.max_response_bytes = 10 * 1024 * 1024
@@ -33,6 +40,34 @@ class GoalCUAFramework:
         if self._signer is None:
             self._signer = ReceiptSigner.load_or_create(self.config.receipts.key_path)
         return self._signer
+
+    @property
+    def keyring(self) -> KeyRing:
+        if self._keyring is None:
+            self._keyring = KeyRing.load_or_create(self.config.keyring.directory)
+        return self._keyring
+
+    @property
+    def receipt_verifier(self) -> ReceiptVerifier:
+        return ReceiptVerifier(KeyRing.load_or_create(self.config.keyring.directory).public_keys())
+
+    @property
+    def anchor(self):
+        if self.config.anchor.type == "file":
+            return FileAnchor(self.config.anchor.path)
+        return HTTPSAnchor(self.config.anchor.url, self.config.anchor.allowed_hosts)
+
+    @property
+    def sor(self):
+        if self.config.sor.type == "sqlite":
+            return SQLiteSoR(self.config.sor.root)
+        return FileSystemSoR(self.config.sor.root)
+
+    @property
+    def vm(self) -> VMSandbox:
+        if not self.config.vm.enabled:
+            raise ValueError("VM sandbox is disabled")
+        return VMSandbox(UTMVMRunner(), self.config.vm.vm_name)
 
     @classmethod
     def from_file(cls, path: str | Path, driver: Driver | None = None) -> "GoalCUAFramework":
@@ -118,7 +153,8 @@ class GoalCUAFramework:
                     return {"status": "blocked", "reason": "total request timeout exceeded"}
                 chunks.append(chunk)
             body = b"".join(chunks)
-        receipt = self.signer.sign(
+        self.keyring.refresh()
+        receipt = self.keyring.sign(
             {
                 "method": request.method,
                 "url": request.url,
@@ -130,6 +166,11 @@ class GoalCUAFramework:
                 "response_body_sha256": hashlib.sha256(body).hexdigest(),
             }
         )
+        self._spool_receipt(receipt)
+        try:
+            receipt["anchor"] = self.anchor.anchor(receipt["signature"])
+        except Exception as exc:
+            return {"status": "anchoring_failed", "status_code": response.status_code, "receipt": receipt, "reason": str(exc)}
         try:
             text = body.decode("utf-8")
             return {"status": "ok", "status_code": response.status_code, "body": text, "receipt": receipt}
@@ -140,7 +181,31 @@ class GoalCUAFramework:
         return SideEffectTransaction(transaction_id)
 
     def issue_receipt(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return self.signer.sign(payload)
+        self.keyring.refresh()
+        receipt = self.keyring.sign(payload)
+        self._spool_receipt(receipt)
+        try:
+            receipt["anchor"] = self.anchor.anchor(receipt["signature"])
+        except Exception as exc:
+            return {"status": "anchoring_failed", "receipt": receipt, "reason": str(exc)}
+        return receipt
+
+    def _spool_receipt(self, receipt: dict[str, Any]) -> None:
+        path = Path(self.config.keyring.directory).parent / "receipts.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(receipt, sort_keys=True) + "\n")
+
+    def read_back(self, key: str, table: str | None = None) -> dict[str, Any] | None:
+        if isinstance(self.sor, SQLiteSoR):
+            if not table:
+                raise ValueError("SQLite SoR requires a table name")
+            return self.sor.read(table, key)
+        return self.sor.read(key)
+
+    def reconcile(self, expected: dict[str, Any], actual: dict[str, Any] | None) -> str:
+        return Reconciler().reconcile(expected, actual)
 
     def close(self) -> None:
         if self.driver is not None and hasattr(self.driver, "close"):

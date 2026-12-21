@@ -76,3 +76,22 @@ def test_config_rejects_url_without_host_or_with_userinfo(tmp_path):
     path.write_text(text.replace("https://api.example.com/v1", "https://user:pass@api.example.com/v1"), encoding="utf-8")
     with pytest.raises(ValueError):
         load_framework_config(path)
+
+
+def test_relative_paths_resolve_against_config_directory(tmp_path):
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(Path("examples/full-framework.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    config = load_framework_config(config_path)
+    assert Path(config.keyring.directory) == tmp_path / ".goalcua" / "keys"
+    assert Path(config.anchor.path) == tmp_path / ".goalcua" / "anchor.jsonl"
+
+
+def test_config_does_not_resolve_keyring_symlink(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    (tmp_path / ".goalcua").mkdir()
+    (tmp_path / ".goalcua" / "keys").symlink_to(target, target_is_directory=True)
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(Path("examples/full-framework.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    config = load_framework_config(config_path)
+    assert Path(config.keyring.directory) == tmp_path / ".goalcua" / "keys"
