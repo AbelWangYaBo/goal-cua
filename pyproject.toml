@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "goalcua"
+version = "0.1.0"
+description = "Goal-driven computer use with artifact contracts, verification, audit and bounded RSI."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "mcp==1.30.0",
+]
+
+[project.scripts]
+goalcua = "goalcua.cli:main"
+goalcua-mcp = "goalcua.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]

@@ -3,3 +3,10 @@ node_modules/
 .cache/
 dist/
 *.log
+.venv/
+__pycache__/
+.pytest_cache/
+runs/
+examples/out/
+build/
+*.egg-info/

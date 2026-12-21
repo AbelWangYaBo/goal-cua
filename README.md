@@ -14,7 +14,7 @@ GoalCUA 是一个目标驱动、产出可验证的计算机使用执行层愿景
 - 作为其他 Agent 的 MCP 执行层；
 - 在明确边界内支持 RSI。
 
-> 当前仍是愿景与早期探索阶段，尚未实现生产可用能力。页面中的任务、指标与回放均为产品概念示意。
+> 当前处于愿景与核心原型阶段。已实现本地 Artifact Contract、策略门禁、验证、副作用账本、审计回放与有边界 RSI 骨架；尚未实现 GUI CUA 执行器，也不具备生产可用性。
 
 ## 核心原则
 
@@ -68,10 +68,54 @@ CUA 只是 Execute 层的一种执行器。官方 API、CLI、浏览器自动化
 
 ## 状态
 
-- 愿景定义：进行中
-- 系统实现：尚未开始
+- 愿景与 RFC：进行中
+- 本地核心原型：已实现 `v0.1.0`
+- GUI CUA 执行器：尚未实现
 - MCP 协议：规划中
-- 有边界 RSI：规划中
+- 有边界 RSI：骨架已实现，离线评测与灰度发布待完善
+
+## 本地核心原型
+
+市场对比与研究方向见 [docs/market-comparison.md](docs/market-comparison.md)，核心实现说明见 [docs/core-mvp.md](docs/core-mvp.md)。
+
+当前 Python 包提供：
+
+- Artifact Contract 加载与校验；
+- Policy as code：文件范围与网络出口门禁；
+- 严格任务状态机；
+- CSV 产物生成与独立验证；
+- 副作用账本；
+- SHA-256 链式审计 trace（意外篡改检测，非签名防篡改）；
+- evidence-only 回放；
+- 有边界 RSI 提案门禁。
+
+### Quickstart
+
+```bash
+uv sync
+uv run goalcua run \
+  --contract examples/invoice-summary.contract.json \
+  --source growth/benchmark/fixtures/invoices.csv \
+  --output examples/out/invoice-summary.csv \
+  --trace runs/trace.jsonl
+
+uv run goalcua replay \
+  --contract examples/invoice-summary.contract.json \
+  --trace runs/trace.jsonl
+
+uv run goalcua bench \
+  --contract examples/invoice-summary.contract.json \
+  --source growth/benchmark/fixtures/invoices.csv \
+  --workdir /tmp/goalcua-tests/bench
+```
+
+MCP Server 可通过 `uv run goalcua-mcp` 启动，提供 `run_task`、`verify_artifact_tool` 与 `replay_trace`。
+
+### 测试
+
+```bash
+uv run pytest
+```
 
 ## License
 

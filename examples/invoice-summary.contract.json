@@ -1,0 +1,72 @@
+{
+  "contract_id": "contract-invoice-summary-001",
+  "version": 1,
+  "goal_id": "invoice-summary-001",
+  "objective": "读取合成发票 CSV，生成可校验的汇总 CSV",
+  "scope": {
+    "resource_roots": ["growth/benchmark/fixtures", "examples/out", "/tmp/goalcua-tests"],
+    "denied_actions": ["delete", "external_send", "permission_change"]
+  },
+  "artifact_specs": [
+    {
+      "artifact_id": "invoice-summary",
+      "kind": "file",
+      "destination": "examples/out/invoice-summary.csv",
+      "required": true,
+      "constraints": {
+        "media_type": "text/csv",
+        "encoding": "UTF-8"
+      }
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "criterion_id": "schema",
+      "description": "汇总文件包含 invoice_no、vendor、amount 列",
+      "check": "csv_schema",
+      "required": true,
+      "params": {"columns": ["invoice_no", "vendor", "amount"]}
+    },
+    {
+      "criterion_id": "completeness",
+      "description": "汇总行数与源数据一致",
+      "check": "row_count",
+      "required": true,
+      "params": {"expected": 3}
+    },
+    {
+      "criterion_id": "totals",
+      "description": "汇总合计与源数据合计一致",
+      "check": "csv_total",
+      "required": true,
+      "params": {"column": "amount", "expected": "4480.00"}
+    },
+    {
+      "criterion_id": "checksum",
+      "description": "产物 SHA-256 与独立计算一致",
+      "check": "sha256",
+      "required": true,
+      "params": {"expected_sha256": "6a555d66df1a2fe3db392934a3e5406c1155a3d3e66c49f26d55244f34f34e33"}
+    }
+  ],
+  "side_effect_policy": {
+    "allow_external_communication": false,
+    "allow_file_writes": true,
+    "allowed_targets": ["examples/out", "runs", "/tmp/goalcua-tests"],
+    "require_approval": ["write_outside_allowed_targets"],
+    "idempotency": "same_goal_id_reuses_verified_artifact",
+    "max_side_effects": 1
+  },
+  "verification_policy": {
+    "verifier": "independent",
+    "require_fresh_observation": true,
+    "timeout_seconds": 30,
+    "max_retries": 0
+  },
+  "failure_policy": {
+    "max_attempts": 1,
+    "on_state_unknown": "block_and_reconcile",
+    "escalate_on": ["approval_required", "scope_violation", "state_unknown"]
+  },
+  "approval": null
+}
