@@ -1,0 +1,56 @@
+[framework]
+name = "GoalCUA"
+platform = "macos"
+security_level = "balanced"
+default_priority = "trust"
+
+[[models]]
+id = "local-text"
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen3.5:7b"
+api_key_env = ""
+trust_level = 5
+security_level = "strict"
+priority = 100
+capabilities = ["text", "tools"]
+max_data_class = "secret"
+enabled = true
+
+[[models]]
+id = "lan-vision"
+base_url = "https://192.168.1.56:11434/v1"
+model = "qwen3.5-vl:7b"
+api_key_env = "LAN_MODEL_KEY"
+trust_level = 4
+security_level = "balanced"
+priority = 80
+capabilities = ["vision", "text", "tools"]
+max_data_class = "confidential"
+enabled = true
+
+[[models]]
+id = "internet-general"
+base_url = "https://api.example.com/v1"
+model = "general-model"
+api_key_env = "INTERNET_MODEL_KEY"
+trust_level = 2
+security_level = "permissive"
+priority = 40
+capabilities = ["text", "vision"]
+max_data_class = "public"
+enabled = true
+
+[network]
+allow = ["https://api.github.com"]
+deny = ["*"]
+require_tls = true
+follow_redirects = false
+
+[sandbox]
+enabled = true
+allowed_reads = ["/tmp", "/Library", "/System", "/Applications"]
+allowed_writes = ["/tmp/goalcua"]
+allow_network = false
+
+[receipts]
+key_path = ".goalcua/receipt_key.pem"

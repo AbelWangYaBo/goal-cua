@@ -1,0 +1,197 @@
+from __future__ import annotations
+
+import tomllib
+from urllib.parse import urlparse
+from dataclasses import dataclass, field
+from enum import Enum, IntEnum
+from pathlib import Path
+from typing import Any
+
+
+class DataClass(IntEnum):
+    PUBLIC = 0
+    INTERNAL = 1
+    CONFIDENTIAL = 2
+    SECRET = 3
+
+
+class SecurityLevel(str, Enum):
+    PERMISSIVE = 0
+    BALANCED = 1
+    STRICT = 2
+    PARANOID = 3
+
+SECURITY_RANK = {
+    SecurityLevel.PERMISSIVE: 0,
+    SecurityLevel.BALANCED: 1,
+    SecurityLevel.STRICT: 2,
+    SecurityLevel.PARANOID: 3,
+}
+
+
+@dataclass
+class ModelEndpoint:
+    id: str
+    base_url: str
+    model: str
+    api_key_env: str = ""
+    trust_level: int = 0
+    security_level: SecurityLevel = SecurityLevel.BALANCED
+    priority: int = 0
+    capabilities: list[str] = field(default_factory=list)
+    max_data_class: DataClass = DataClass.PUBLIC
+    enabled: bool = True
+
+
+@dataclass
+class NetworkConfig:
+    allow: list[str] = field(default_factory=list)
+    deny: list[str] = field(default_factory=lambda: ["*"])
+    require_tls: bool = True
+    follow_redirects: bool = False
+
+
+@dataclass
+class SandboxConfig:
+    enabled: bool = True
+    allowed_reads: list[str] = field(default_factory=list)
+    allowed_writes: list[str] = field(default_factory=list)
+    allow_network: bool = False
+
+
+@dataclass
+class ReceiptConfig:
+    key_path: str = "~/.goalcua/receipt_key.pem"
+
+
+@dataclass
+class FrameworkConfig:
+    name: str
+    platform: str
+    security_level: SecurityLevel
+    default_priority: str
+    models: list[ModelEndpoint]
+    network: NetworkConfig
+    sandbox: SandboxConfig
+    receipts: ReceiptConfig
+
+
+@dataclass
+class ModelRoute:
+    endpoint: ModelEndpoint
+    reason: str
+
+
+def _data_class(value: str) -> DataClass:
+    return DataClass[value.upper()]
+
+
+def _bool(value: Any, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean")
+    return value
+
+
+def _int(value: Any, name: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"{name} must be an integer")
+    return value
+
+
+def _strings(value: Any, name: str) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError(f"{name} must be a list of strings")
+    return value
+
+
+def load_framework_config(path: str | Path) -> FrameworkConfig:
+    data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    framework = data.get("framework", {})
+    models = [
+        ModelEndpoint(
+            id=item["id"],
+            base_url=item["base_url"],
+            model=item["model"],
+            api_key_env=item.get("api_key_env", ""),
+            trust_level=_int(item.get("trust_level", 0), "trust_level"),
+            security_level=SecurityLevel[item.get("security_level", "balanced").upper()],
+            priority=_int(item.get("priority", 0), "priority"),
+            capabilities=_strings(item.get("capabilities", []), "capabilities"),
+            max_data_class=_data_class(item.get("max_data_class", "public")),
+            enabled=_bool(item.get("enabled", True), "enabled"),
+        )
+        for item in data.get("models", [])
+    ]
+    ids = [model.id for model in models]
+    if len(ids) != len(set(ids)):
+        raise ValueError("model ids must be unique")
+    for model in models:
+        if not 0 <= model.trust_level <= 5:
+            raise ValueError(f"invalid trust_level for {model.id}")
+        parsed = urlparse(model.base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+            raise ValueError(f"invalid base_url for {model.id}")
+    network = data.get("network", {})
+    sandbox = data.get("sandbox", {})
+    receipts = data.get("receipts", {})
+    return FrameworkConfig(
+        name=framework.get("name", "GoalCUA"),
+        platform=framework.get("platform", "macos"),
+        security_level=SecurityLevel[framework.get("security_level", "balanced").upper()],
+        default_priority=framework.get("default_priority", "trust"),
+        models=models,
+        network=NetworkConfig(
+            allow=_strings(network.get("allow", []), "network.allow"),
+            deny=_strings(network.get("deny", ["*"]), "network.deny"),
+            require_tls=_bool(network.get("require_tls", True), "network.require_tls"),
+            follow_redirects=_bool(network.get("follow_redirects", False), "network.follow_redirects"),
+        ),
+        sandbox=SandboxConfig(
+            enabled=_bool(sandbox.get("enabled", True), "sandbox.enabled"),
+            allowed_reads=_strings(sandbox.get("allowed_reads", []), "sandbox.allowed_reads"),
+            allowed_writes=_strings(sandbox.get("allowed_writes", []), "sandbox.allowed_writes"),
+            allow_network=_bool(sandbox.get("allow_network", False), "sandbox.allow_network"),
+        ),
+        receipts=ReceiptConfig(key_path=receipts.get("key_path", "~/.goalcua/receipt_key.pem")),
+    )
+
+
+class ModelRouter:
+    def __init__(self, config: FrameworkConfig):
+        self.config = config
+
+    def route(
+        self,
+        *,
+        capabilities: list[str],
+        min_trust: int = 0,
+        data_class: DataClass = DataClass.PUBLIC,
+        priority: str | None = None,
+        min_security: SecurityLevel | None = None,
+    ) -> ModelRoute:
+        security_floor = (
+            min_security
+            if min_security is not None and SECURITY_RANK[min_security] > SECURITY_RANK[self.config.security_level]
+            else self.config.security_level
+        )
+        candidates = [
+            model
+            for model in self.config.models
+            if model.enabled
+            and set(capabilities).issubset(model.capabilities)
+            and model.trust_level >= min_trust
+            and model.max_data_class >= data_class
+            and SECURITY_RANK[model.security_level] >= SECURITY_RANK[security_floor]
+        ]
+        if not candidates:
+            raise ValueError("no model endpoint satisfies capability, trust and data-class requirements")
+        mode = priority or self.config.default_priority
+        if mode not in {"trust", "latency", "cost"}:
+            raise ValueError(f"unknown routing priority: {mode}")
+        if mode == "latency":
+            candidates.sort(key=lambda item: (-item.priority, -item.trust_level))
+        elif mode == "cost":
+            candidates.sort(key=lambda item: (item.priority, -item.trust_level))
+        else:
+            candidates.sort(key=lambda item: (-item.trust_level, -item.priority))
+        return ModelRoute(candidates[0], f"selected by {mode} policy")

@@ -10,3 +10,4 @@ runs/
 examples/out/
 build/
 *.egg-info/
+.goalcua/
