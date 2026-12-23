@@ -32,6 +32,8 @@ uv run goalcua-device-check
 - 动作是否带最新 `observation_id`。
 - 执行后是否重新观察。
 - 成功条件是否基于新观察。
+- 元素存在但位于窗口/屏幕外时，`element_visible` 必须失败。
+- 部分可见元素必须按 `min_visible_ratio` 阈值判断。
 
 ## 4. 安全边界
 

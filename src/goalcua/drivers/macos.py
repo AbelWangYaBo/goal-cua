@@ -5,6 +5,7 @@ import tempfile
 import os
 import time
 import uuid
+import ctypes
 from pathlib import Path
 from pathlib import PurePosixPath
 from typing import Any
@@ -12,9 +13,16 @@ from typing import Any
 from ApplicationServices import (
     AXIsProcessTrusted,
     AXUIElementPerformAction,
+    AXValueGetValue,
     AXUIElementCopyAttributeValue,
     AXUIElementCreateApplication,
     kAXChildrenAttribute,
+    kAXHiddenAttribute,
+    kAXPositionAttribute,
+    kAXSizeAttribute,
+    kAXWindowsAttribute,
+    kAXValueCGPointType,
+    kAXValueCGSizeType,
     kAXPressAction,
     kAXRoleAttribute,
     kAXTitleAttribute,
@@ -32,6 +40,8 @@ from Quartz import (
     kCGHIDEventTap,
     kCGMouseButtonLeft,
     kCGScrollEventUnitPixel,
+    CGDisplayBounds,
+    CGGetActiveDisplayList,
 )
 
 from .base import Driver, Observation
@@ -50,6 +60,50 @@ KEYCODES = {
 
 def utf16_length(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
+
+
+def intersection_ratio(element: tuple[float, float, float, float], container: tuple[float, float, float, float]) -> float:
+    ex, ey, ew, eh = element
+    cx, cy, cw, ch = container
+    left = max(ex, cx)
+    top = max(ey, cy)
+    right = min(ex + ew, cx + cw)
+    bottom = min(ey + eh, cy + ch)
+    if right <= left or bottom <= top or ew <= 0 or eh <= 0:
+        return 0.0
+    return ((right - left) * (bottom - top)) / (ew * eh)
+
+
+def visibility_ratio(
+    element: tuple[float, float, float, float],
+    window_bounds: tuple[float, float, float, float] | None,
+    display_bounds: list[tuple[float, float, float, float]],
+) -> float:
+    if not window_bounds or not display_bounds:
+        return 0.0
+    window_ratio = intersection_ratio(element, window_bounds)
+    display_ratio = max(intersection_ratio(element, display) for display in display_bounds)
+    return min(window_ratio, display_ratio)
+
+
+def _ax_bounds(element: Any) -> tuple[float, float, float, float] | None:
+    position = AXUIElementCopyAttributeValue(element, kAXPositionAttribute)
+    size = AXUIElementCopyAttributeValue(element, kAXSizeAttribute)
+    if not position or not size:
+        return None
+    point = (ctypes.c_double * 2)()
+    dimensions = (ctypes.c_double * 2)()
+    if not AXValueGetValue(position, kAXValueCGPointType, point) or not AXValueGetValue(size, kAXValueCGSizeType, dimensions):
+        return None
+    return (float(point[0]), float(point[1]), float(dimensions[0]), float(dimensions[1]))
+
+
+def _display_bounds() -> list[tuple[float, float, float, float]]:
+    displays = (ctypes.c_uint32 * 32)()
+    count = ctypes.c_uint32(0)
+    if CGGetActiveDisplayList(32, displays, ctypes.byref(count)) != 0:
+        return []
+    return [tuple(CGDisplayBounds(displays[index])) for index in range(count.value)]
 
 
 class MacOSDriver:
@@ -154,21 +208,39 @@ class MacOSDriver:
             root = AXUIElementCreateApplication(pid)
         except Exception:
             return elements
-        queue = [(root, 0)]
+        displays = _display_bounds()
+        windows = AXUIElementCopyAttributeValue(root, kAXWindowsAttribute) or []
+        queue = []
+        for window in list(windows)[:20]:
+            queue.append((window, 0, _ax_bounds(window)))
+        if not queue:
+            queue.append((root, 0, None))
         while queue and len(elements) < 500:
-            element, depth = queue.pop(0)
+            element, depth, window_bounds = queue.pop(0)
             try:
                 role = AXUIElementCopyAttributeValue(element, kAXRoleAttribute)
                 title = AXUIElementCopyAttributeValue(element, kAXTitleAttribute)
                 value = AXUIElementCopyAttributeValue(element, kAXValueAttribute)
+                hidden = AXUIElementCopyAttributeValue(element, kAXHiddenAttribute)
+                bounds = _ax_bounds(element)
+                visible_ratio = 0.0
+                if bounds and not hidden:
+                    visible_ratio = visibility_ratio(bounds, window_bounds, displays)
                 name = str(title or value or role or "")
                 if role or title or value:
                     element_id = f"ax-{uuid.uuid4().hex}"
                     self._element_map[element_id] = element
-                    elements.append({"id": element_id, "name": name, "role": str(role or "")})
+                    elements.append({
+                        "id": element_id,
+                        "name": name,
+                        "role": str(role or ""),
+                        "bounds": list(bounds) if bounds else None,
+                        "visible": visible_ratio > 0.0,
+                        "visible_ratio": visible_ratio,
+                    })
                 if depth < 20:
                     children = AXUIElementCopyAttributeValue(element, kAXChildrenAttribute) or []
-                    queue.extend((child, depth + 1) for child in list(children)[:100])
+                    queue.extend((child, depth + 1, window_bounds) for child in list(children)[:100])
             except Exception:
                 continue
         return elements

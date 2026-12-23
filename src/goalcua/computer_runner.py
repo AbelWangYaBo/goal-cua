@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import base64
 import hashlib
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from pathlib import PurePosixPath
@@ -27,10 +28,14 @@ class ComputerGoal:
     def __post_init__(self) -> None:
         if self.max_steps < 1:
             raise ValueError("max_steps must be >= 1")
-        if self.success_criteria.get("type") == "element_present" and not str(self.success_criteria.get("name", "")).strip():
-            raise ValueError("element_present requires a non-empty name")
-        if self.success_criteria.get("type") not in {"element_present", "manual"}:
+        if self.success_criteria.get("type") in {"element_present", "element_visible"} and not str(self.success_criteria.get("name", "")).strip():
+            raise ValueError(f"{self.success_criteria.get('type')} requires a non-empty name")
+        if self.success_criteria.get("type") not in {"element_present", "element_visible", "manual"}:
             raise ValueError("unsupported success criteria")
+        if self.success_criteria.get("type") == "element_visible":
+            ratio = self.success_criteria.get("min_visible_ratio", 0.8)
+            if isinstance(ratio, bool) or not isinstance(ratio, (int, float)) or not math.isfinite(ratio) or not 0 <= ratio <= 1:
+                raise ValueError("min_visible_ratio must be a finite number between 0 and 1")
 
 
 @dataclass
@@ -119,6 +124,12 @@ class ComputerTaskRunner:
             expected = str(criteria.get("name", "")).lower()
             if any(expected in str(element.get("name", "")).lower() for element in observation.get("elements", [])):
                 return "succeeded"
+        if criteria.get("type") == "element_visible":
+            expected = str(criteria.get("name", "")).lower()
+            threshold = float(criteria.get("min_visible_ratio", 0.8))
+            for element in observation.get("elements", []):
+                if expected in str(element.get("name", "")).lower() and element.get("visible") is True and float(element.get("visible_ratio", 0.0)) >= threshold:
+                    return "succeeded"
         return "failed"
 
     def run(self) -> ComputerTaskResult:

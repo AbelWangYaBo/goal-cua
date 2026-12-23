@@ -24,7 +24,8 @@ observe → route model → single action → policy → execute → new observa
 - 截图以 data URI 注入 vision 消息。
 - macOS 驱动读取 Accessibility 元素并支持 `element_id` AXPress。
 - `done` 必须经过成功条件验证。
-- 支持 `element_present` 与 `manual` 成功条件。
+- 支持 `element_present`、`element_visible` 与 `manual` 成功条件。
+- `element_visible` 根据 AX bounds、窗口 bounds、屏幕 bounds 与可见比例验收。
 - 可选写入审计 trace。
 - trace 包含 observation、action、result 与终态。
 - trace 对目标、AX 元素名称与输入文本做 SHA-256 脱敏，文件权限为 0600。

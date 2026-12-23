@@ -1,6 +1,7 @@
 from goalcua.drivers.mock import MockDriver
 from goalcua.drivers.macos import MacOSDriver
 from goalcua.drivers.macos import utf16_length
+from goalcua.drivers.macos import intersection_ratio, visibility_ratio
 from goalcua.drivers.base import Observation
 
 
@@ -20,6 +21,19 @@ def test_macos_driver_blocks_open_when_input_disabled():
 def test_utf16_length_counts_surrogate_pairs():
     assert utf16_length("A") == 1
     assert utf16_length("😀") == 2
+
+
+def test_intersection_ratio_for_offscreen_and_partial_elements():
+    assert intersection_ratio((100, 100, 50, 50), (0, 0, 200, 200)) == 1.0
+    assert intersection_ratio((150, 150, 100, 100), (0, 0, 200, 200)) == 0.25
+    assert intersection_ratio((300, 300, 50, 50), (0, 0, 200, 200)) == 0.0
+
+
+def test_visibility_ratio_requires_window_and_screen():
+    element = (500, 100, 10, 10)
+    window = (100, 100, 100, 100)
+    displays = [(0, 0, 1000, 1000)]
+    assert visibility_ratio(element, window, displays) == 0.0
 
 
 def test_macos_driver_blocks_stale_or_wrong_app_observation(monkeypatch):

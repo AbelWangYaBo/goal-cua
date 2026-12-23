@@ -51,6 +51,38 @@ def test_computer_runner_rejects_empty_success_name():
         ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "element_present"})
 
 
+def test_element_visible_rejects_offscreen_element():
+    class OffscreenDriver(MockDriver):
+        def observe(self):
+            observation = super().observe()
+            observation.elements = [{"id": "button-1", "name": "Continue", "role": "button", "visible": False, "visible_ratio": 0.0}]
+            return observation
+
+    model = FakeModel(['{"verb":"done"}'])
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "element_visible", "name": "Continue"})
+    result = ComputerTaskRunner(FakeFramework(model), OffscreenDriver(), goal).run()
+    assert result.status == "failed"
+
+
+def test_element_visible_accepts_sufficiently_visible_element():
+    class VisibleDriver(MockDriver):
+        def observe(self):
+            observation = super().observe()
+            observation.elements = [{"id": "button-1", "name": "Continue", "role": "button", "visible": True, "visible_ratio": 0.9}]
+            return observation
+
+    model = FakeModel(['{"verb":"done"}'])
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "element_visible", "name": "Continue", "min_visible_ratio": 0.8})
+    result = ComputerTaskRunner(FakeFramework(model), VisibleDriver(), goal).run()
+    assert result.status == "succeeded"
+
+
+@pytest.mark.parametrize("ratio", [-0.1, 1.1, float("nan")])
+def test_element_visible_rejects_invalid_threshold(ratio):
+    with pytest.raises(ValueError):
+        ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "element_visible", "name": "Continue", "min_visible_ratio": ratio})
+
+
 def test_computer_runner_blocks_open_outside_allowed_apps():
     model = FakeModel(['{"verb":"open","target":"Safari"}'])
     goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "manual"})

@@ -77,7 +77,7 @@ CUA 只是 Execute 层的一种执行器。官方 API、CLI、浏览器自动化
 
 ## 本地核心原型
 
-市场对比与研究方向见 [docs/market-comparison.md](docs/market-comparison.md)，核心实现说明见 [docs/core-mvp.md](docs/core-mvp.md)，完整框架见 [docs/framework-v0.2.md](docs/framework-v0.2.md)，v0.3 基础设施见 [docs/framework-v0.3.md](docs/framework-v0.3.md)，v0.4 KMS/透明日志/VM 安全见 [docs/framework-v0.4.md](docs/framework-v0.4.md)，v0.5 标准对齐见 [docs/framework-v0.5.md](docs/framework-v0.5.md)，v0.6 CUA 闭环见 [docs/framework-v0.6.md](docs/framework-v0.6.md)，真实设备验证清单见 [docs/device-validation.md](docs/device-validation.md)，v0.6 复审记录见 [docs/review-v0.6.md](docs/review-v0.6.md)。
+市场对比与研究方向见 [docs/market-comparison.md](docs/market-comparison.md)，核心实现说明见 [docs/core-mvp.md](docs/core-mvp.md)，完整框架见 [docs/framework-v0.2.md](docs/framework-v0.2.md)，v0.3 基础设施见 [docs/framework-v0.3.md](docs/framework-v0.3.md)，v0.4 KMS/透明日志/VM 安全见 [docs/framework-v0.4.md](docs/framework-v0.4.md)，v0.5 标准对齐见 [docs/framework-v0.5.md](docs/framework-v0.5.md)，v0.6 CUA 闭环见 [docs/framework-v0.6.md](docs/framework-v0.6.md)，真实设备验证清单见 [docs/device-validation.md](docs/device-validation.md)，v0.6 复审记录见 [docs/review-v0.6.md](docs/review-v0.6.md)，v0.6.1 可见性修复见 [docs/review-v0.6.1.md](docs/review-v0.6.1.md)。
 
 当前 Python 包提供：
 
