@@ -162,8 +162,14 @@ class RealtimeGoalController:
         observation: dict[str, Any] | None = None,
         recent: list[dict[str, Any]] | None = None,
     ) -> Any:
-        observation = dict(observation or {})
-        recent = list(recent or [])
+        if observation is None:
+            observation = dict(self.latest_observation or {})
+        else:
+            observation = dict(observation)
+        if recent is None:
+            recent = list(self.event_history[-8:])
+        else:
+            recent = list(recent)
         plan_method = getattr(self.planner, "plan", None)
         if callable(plan_method):
             return plan_method(instruction, observation, recent)
@@ -220,7 +226,13 @@ class RealtimeGoalController:
             if generation != self.generation or self.status not in (STATUS_RUNNING, STATUS_REPLANNING):
                 return False
             self.plan_count += 1
-            self._apply_plan(result)
+            try:
+                self._apply_plan(result)
+            except Exception as exc:
+                self.status = STATUS_FAILED
+                self.last_error = f"planner error: {type(exc).__name__}: {exc}"
+                self._needs_plan = False
+                return False
             self._needs_plan = False
             if self.status == STATUS_REPLANNING:
                 self.status = STATUS_RUNNING
@@ -355,34 +367,34 @@ class RealtimeGoalController:
             else:
                 passed = False
                 detail = {"passed": False, "status": "failed", "reason": f"unsupported verifier result: {type(raw).__name__}"}
-        record = {
-            "goal": goal,
-            "attempt": self.verification_failures + 1,
-            "passed": passed,
-            "detail": detail,
-            "trigger_observation_id": observation.get("observation_id") or event.get("observation_id"),
-            "timestamp": utc_now(),
-        }
-        self.verification = record
-        self.verifications.append(record)
-        if passed:
-            self.verified = True
-            self.status = STATUS_SUCCEEDED
-            self.plan = []
-            self.plan_index = 0
-            self.pending_done = False
-            return
-        self.verification_failures += 1
-        if self.verification_failures <= self.max_verify_replans:
-            self.status = STATUS_REPLANNING
-            self.generation += 1
-            self.plan = []
-            self.plan_index = 0
-            self.pending_done = False
-            self._needs_plan = True
-        else:
-            self.status = STATUS_FAILED
-            self.last_error = str(detail.get("reason") or "verification failed")
+            record = {
+                "goal": goal,
+                "attempt": self.verification_failures + 1,
+                "passed": passed,
+                "detail": detail,
+                "trigger_observation_id": observation.get("observation_id") or event.get("observation_id"),
+                "timestamp": utc_now(),
+            }
+            self.verification = record
+            self.verifications.append(record)
+            if passed:
+                self.verified = True
+                self.status = STATUS_SUCCEEDED
+                self.plan = []
+                self.plan_index = 0
+                self.pending_done = False
+                return
+            self.verification_failures += 1
+            if self.verification_failures <= self.max_verify_replans:
+                self.status = STATUS_REPLANNING
+                self.generation += 1
+                self.plan = []
+                self.plan_index = 0
+                self.pending_done = False
+                self._needs_plan = True
+            else:
+                self.status = STATUS_FAILED
+                self.last_error = str(detail.get("reason") or "verification failed")
 
     def consume_event(self, event: dict[str, Any]) -> dict[str, Any] | None:
         """Update observation state and execute at most actions_per_event bound actions."""
@@ -401,13 +413,12 @@ class RealtimeGoalController:
                     "timestamp": event.get("timestamp"),
                     "details": event.get("details") or {},
                 }
-            pass
-
         while True:
             with self._lock:
                 if self.status not in (STATUS_RUNNING, STATUS_REPLANNING):
                     return None
                 needs_plan = self._structured and self._needs_plan
+                verify = False
                 if not needs_plan:
                     if self._structured and self.plan_index >= len(self.plan):
                         if self.pending_done:
@@ -421,8 +432,6 @@ class RealtimeGoalController:
                                 return None
                             self._needs_plan = True
                             return None
-                    else:
-                        verify = False
             if needs_plan:
                 if not self._plan_now():
                     return None
