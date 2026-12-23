@@ -71,8 +71,8 @@ CUA 只是 Execute 层的一种执行器。官方 API、CLI、浏览器自动化
 - 愿景与 RFC：进行中
 - 本地核心原型：已实现 `v0.1.0`
 - macOS 完整框架：已实现 `v0.6.1`
-- Windows CUA 驱动：已实现 `v0.7.0`，真机 E2E 待验证
-- Browser CUA 驱动：已实现 Playwright DOM 观察与执行
+- Windows CUA 驱动：已实现 `v0.8.0`，真机 E2E 已验证
+- Browser CUA 驱动：已实现 Playwright DOM 观察与执行，Windows 真机冒烟已验证
 - GUI CUA 执行器：macOS 驱动已实现，真实端到端评测待完善
 - MCP 协议：核心工具已实现
 - 有边界 RSI：骨架已实现，离线评测与灰度发布待完善
