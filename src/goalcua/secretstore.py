@@ -13,7 +13,7 @@ def write_secret(path: str | Path, data: bytes) -> None:
     if sys.platform == "win32":  # pragma: no cover - Windows DPAPI
         import win32crypt
 
-        stored = win32crypt.CryptProtectData(data, "GoalCUA", None, None, 0)
+        stored = win32crypt.CryptProtectData(data, "GoalCUA", None, None, None, 0)
     fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
     with os.fdopen(fd, "wb") as handle:
         handle.write(stored)

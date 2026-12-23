@@ -29,7 +29,11 @@ class AuditTrace:
         else:  # pragma: no cover - Windows fallback
             import msvcrt
 
-            os.write(self._lock_fd, b"\0")
+            try:
+                os.write(self._lock_fd, b"\0")
+            except PermissionError:
+                # Another process may already hold the lock on this file.
+                pass
             os.lseek(self._lock_fd, 0, os.SEEK_SET)
             msvcrt.locking(self._lock_fd, msvcrt.LK_LOCK, 1)
         self.previous_hash = "0" * 64

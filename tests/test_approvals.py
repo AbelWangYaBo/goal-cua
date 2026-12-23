@@ -1,3 +1,4 @@
+import sys
 import pytest
 
 from goalcua.approvals import ApprovalStore
@@ -21,6 +22,7 @@ def test_approval_binds_proposal_and_command(tmp_path):
     assert not ApprovalStore.verify(approval, proposal, ["python3", "-c", "print('evil')"], public_key)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows symlink creation requires admin or developer mode")
 def test_approval_rejects_symlink(tmp_path):
     proposal = tmp_path / "proposal.diff"
     proposal.write_text("--- a/prompts/x.txt\n+++ b/prompts/x.txt\n", encoding="utf-8")

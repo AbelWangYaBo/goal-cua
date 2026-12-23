@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -86,6 +87,7 @@ def test_relative_paths_resolve_against_config_directory(tmp_path):
     assert Path(config.anchor.path) == tmp_path / ".goalcua" / "anchor.jsonl"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows symlink creation requires admin or developer mode")
 def test_config_does_not_resolve_keyring_symlink(tmp_path):
     target = tmp_path / "target"
     target.mkdir()

@@ -22,7 +22,11 @@ def exclusive_file_lock(path: str | Path) -> Iterator[None]:
         else:  # pragma: no cover - Windows fallback
             import msvcrt
 
-            os.write(fd, b"\0")
+            try:
+                os.write(fd, b"\0")
+            except PermissionError:
+                # Another process may already hold the lock on this file.
+                pass
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
         yield

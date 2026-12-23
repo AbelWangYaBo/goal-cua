@@ -1,3 +1,4 @@
+import sys
 from goalcua.keys import KeyRing, ReceiptVerifier
 from goalcua.anchors import FileAnchor
 import pytest
@@ -32,6 +33,7 @@ def test_keyring_rejects_world_readable_key(tmp_path):
         KeyRing.load_or_create(ring.directory)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows symlink creation requires admin or developer mode")
 def test_keyring_rejects_symlink_manifest(tmp_path):
     root = tmp_path / "keys"
     root.mkdir()

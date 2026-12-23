@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 
 import pytest
 
@@ -22,6 +23,7 @@ def test_receipt_key_roundtrip(tmp_path):
     assert loaded.verify({"x": 1}, receipt)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows symlink creation requires admin or developer mode")
 def test_receipt_rejects_symlink_key(tmp_path):
     target = tmp_path / "target"
     target.write_bytes(b"secret")

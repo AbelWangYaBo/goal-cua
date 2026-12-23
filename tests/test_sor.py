@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 import pytest
 
 from goalcua.sor import FileSystemSoR, SQLiteSoR, Reconciler
@@ -29,6 +30,7 @@ def test_reconciler_commits_when_readback_matches():
     assert reconciler.reconcile(expected={"status": "saved"}, actual=None) == "block"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows symlink creation requires admin or developer mode")
 def test_filesystem_sor_rejects_symlink_escape(tmp_path):
     root = tmp_path / "root"
     root.mkdir()
@@ -39,6 +41,7 @@ def test_filesystem_sor_rejects_symlink_escape(tmp_path):
         FileSystemSoR(root).read("link.txt")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows symlink creation requires admin or developer mode")
 def test_filesystem_sor_rejects_intermediate_symlink(tmp_path):
     root = tmp_path / "root"
     root.mkdir()

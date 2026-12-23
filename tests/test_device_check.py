@@ -1,3 +1,6 @@
+import sys
+import pytest
+
 from goalcua.device_check import DevicePrecheck
 
 
@@ -7,6 +10,7 @@ def test_device_precheck_reports_missing_permissions(monkeypatch):
     assert any(item.name == "platform" and not item.passed for item in results)
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS screencapture path")
 def test_device_precheck_uses_absolute_screencapture(monkeypatch):
     monkeypatch.setattr("goalcua.device_check.os.path.exists", lambda path: path == "/usr/sbin/screencapture")
     results = DevicePrecheck().run()
