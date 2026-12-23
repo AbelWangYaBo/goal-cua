@@ -36,26 +36,6 @@ cd goal-cua
 uv sync
 ```
 
-也可以使用一键配置脚本。以管理员 PowerShell 在任意目录运行：
-
-```powershell
-Invoke-WebRequest `
-  -Uri https://raw.githubusercontent.com/AbelWangYaBo/goal-cua/v0.8.1/scripts/setup-windows-agent.ps1 `
-  -OutFile "$HOME\setup-windows-agent.ps1"
-
-& "$HOME\setup-windows-agent.ps1" `
-  -MacIp 192.168.1.10 `
-  -WindowsIp 192.168.1.20 `
-  -AllowedApps notepad.exe
-```
-
-脚本会完成后续 3～6 步，并生成：
-
-- `$HOME\.goalcua-windows\pairing.json`
-- `$HOME\.goalcua-windows\agent-cert.pem`
-
-把这两个文件发给 Mac 操作员即可。不要发送 `agent-key.pem` 或 `token.txt`。
-
 ## 3. 生成 TLS 证书
 
 将下面的 IP 换成 Windows 设备的局域网 IP：
@@ -152,14 +132,6 @@ print(observation.active_app)
 print(len(observation.elements))
 driver.close()
 PY
-```
-
-如果使用一键配置脚本，可在 Mac 仓库目录直接执行：
-
-```bash
-bash scripts/connect-windows-agent.sh \
-  "$HOME/Downloads/pairing.json" \
-  "$HOME/Downloads/agent-cert.pem"
 ```
 
 ## 9. 开机自启
