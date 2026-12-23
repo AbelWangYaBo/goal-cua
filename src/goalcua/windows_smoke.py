@@ -76,7 +76,7 @@ def run_smoke(output: Path, text: str, observe_only: bool = False) -> dict[str, 
             ),
             None,
         )
-        if target is None:
+        if target is None or not target.get("bounds"):
             bounds = observed.metadata.get("window_bounds")
             if not bounds:
                 raise RuntimeError("Notepad text editor element and window bounds were not found")
