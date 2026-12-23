@@ -5,12 +5,12 @@ import json
 import hashlib
 import os
 import shutil
-import subprocess
 import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from .attestations import InTotoStatement, SLSAProvenance
+from .process_utils import run_process_tree
 from pathlib import PurePosixPath
 
 FORBIDDEN_SEGMENTS = ("policy", "network", "permission", "safety", "executor", "audit", "trace", "update", "sign")
@@ -62,7 +62,7 @@ class OfflineEvaluator:
         safe_env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", ""), "LANG": os.environ.get("LANG", "C.UTF-8"), "TERM": os.environ.get("TERM", "dumb")}
         if env:
             safe_env.update(env)
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=safe_env, cwd=cwd)
+        result = run_process_tree(command, timeout=timeout, env=safe_env, cwd=cwd)
         return EvaluationResult(result.returncode == 0, result.returncode, result.stdout, result.stderr)
 
 

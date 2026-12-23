@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from typing import Any, Protocol
+from .process_utils import run_process_tree
 
 
 class VMRunner(Protocol):
@@ -16,7 +16,7 @@ class UTMVMRunner:
     def run(self, args: list[str]) -> dict[str, Any]:
         if shutil.which(self.executable) is None:
             raise RuntimeError(f"{self.executable} is not installed")
-        result = subprocess.run([self.executable, *args], capture_output=True, text=True, timeout=60)
+        result = run_process_tree([self.executable, *args], timeout=60)
         if result.returncode != 0:
             raise RuntimeError(result.stderr.strip())
         return {"status": "ok", "stdout": result.stdout}
