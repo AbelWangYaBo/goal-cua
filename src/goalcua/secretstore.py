@@ -28,7 +28,7 @@ def read_secret(path: str | Path) -> bytes:
 
         if not data.startswith(DPAPI_HEADER):
             return data
-        return win32crypt.CryptUnprotectData(data[len(DPAPI_HEADER):], None, None, None, None, 0)[0]
+        return win32crypt.CryptUnprotectData(data[len(DPAPI_HEADER):], None, None, None, 0)[1]
     return data
 
 

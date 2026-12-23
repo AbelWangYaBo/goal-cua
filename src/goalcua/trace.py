@@ -6,6 +6,7 @@ import os
 import time
 from pathlib import Path
 from typing import Any
+from .filelock import acquire_file_lock
 
 try:
     import fcntl
@@ -23,19 +24,7 @@ class AuditTrace:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock_path = self.path.with_name(self.path.name + ".lock")
-        self._lock_fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR, 0o600)
-        if fcntl is not None:
-            fcntl.flock(self._lock_fd, fcntl.LOCK_EX)
-        else:  # pragma: no cover - Windows fallback
-            import msvcrt
-
-            try:
-                os.write(self._lock_fd, b"\0")
-            except PermissionError:
-                # Another process may already hold the lock on this file.
-                pass
-            os.lseek(self._lock_fd, 0, os.SEEK_SET)
-            msvcrt.locking(self._lock_fd, msvcrt.LK_LOCK, 1)
+        self._lock_fd = acquire_file_lock(self.lock_path)
         self.previous_hash = "0" * 64
         if self.path.is_file() and self.path.stat().st_size:
             self.previous_hash = verify_trace(self.path)[-1]["hash"]

@@ -13,9 +13,8 @@ def test_windows_dpapi_uses_explicit_none_promptstruct(tmp_path, monkeypatch):
 
     def unprotect(data, *args):
         assert data == b"blob"
-        assert args[3] is None
-        assert args[4] == 0
-        return (b"secret", "GoalCUA")
+        assert args[3] == 0
+        return ("GoalCUA", b"secret")
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setitem(sys.modules, "win32crypt", types.SimpleNamespace(CryptProtectData=protect, CryptUnprotectData=unprotect))

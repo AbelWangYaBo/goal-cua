@@ -33,6 +33,7 @@ def test_receipt_rejects_symlink_key(tmp_path):
         ReceiptSigner.load_or_create(link)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows chmod does not expose POSIX mode bits")
 def test_receipt_rejects_world_readable_key(tmp_path):
     path = tmp_path / "key.pem"
     path.write_bytes(ReceiptSigner.generate().private_key.private_bytes_raw())
