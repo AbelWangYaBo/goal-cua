@@ -25,6 +25,7 @@ def test_file_anchor_is_tamper_evident(tmp_path):
     assert anchor.verify()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows chmod does not expose POSIX mode bits")
 def test_keyring_rejects_world_readable_key(tmp_path):
     ring = KeyRing.load_or_create(tmp_path / "keys")
     key_path = ring.directory / f"{ring.active_key_id}.pem"

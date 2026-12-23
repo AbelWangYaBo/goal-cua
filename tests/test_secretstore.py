@@ -24,3 +24,11 @@ def test_windows_dpapi_uses_explicit_none_promptstruct(tmp_path, monkeypatch):
     assert calls[0][5] == 0
     assert path.read_bytes().startswith(DPAPI_HEADER)
     assert read_secret(path) == b"secret"
+
+
+def test_windows_reads_legacy_dpapi_blob(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setitem(sys.modules, "win32crypt", types.SimpleNamespace(CryptUnprotectData=lambda data, *args: ("GoalCUA", b"secret")))
+    path = tmp_path / "legacy.key"
+    path.write_bytes((1).to_bytes(4, "little") + b"x" * 64)
+    assert read_secret(path) == b"secret"

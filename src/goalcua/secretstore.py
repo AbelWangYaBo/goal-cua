@@ -8,6 +8,10 @@ from pathlib import Path
 DPAPI_HEADER = b"GOALCUA_DPAPI\x00"
 
 
+def _is_legacy_dpapi_blob(data: bytes) -> bool:
+    return len(data) > 32 and int.from_bytes(data[:4], "little") == 1
+
+
 def write_secret(path: str | Path, data: bytes) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -27,6 +31,11 @@ def read_secret(path: str | Path) -> bytes:
         import win32crypt
 
         if not data.startswith(DPAPI_HEADER):
+            if _is_legacy_dpapi_blob(data):
+                try:
+                    return win32crypt.CryptUnprotectData(data, None, None, None, 0)[1]
+                except Exception:
+                    pass
             return data
         return win32crypt.CryptUnprotectData(data[len(DPAPI_HEADER):], None, None, None, 0)[1]
     return data
@@ -39,7 +48,8 @@ def validate_secret_file(path: str | Path) -> None:
     if sys.platform != "win32" and stat.S_IMODE(target.stat().st_mode) & 0o077:
         raise ValueError("secret key permissions must be owner-only")
     if sys.platform == "win32":  # pragma: no cover - Windows DPAPI
-        if target.read_bytes().startswith(DPAPI_HEADER):
+        data = target.read_bytes()
+        if data.startswith(DPAPI_HEADER) or _is_legacy_dpapi_blob(data):
             try:
                 read_secret(target)
             except Exception as exc:
