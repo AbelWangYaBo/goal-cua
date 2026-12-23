@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from pathlib import Path
+from .secretstore import read_secret, validate_secret_file, write_secret
 
 
 class KMSSigner(Protocol):
@@ -50,14 +51,11 @@ class LocalSoftwareSigner:
         if key_path.exists():
             if key_path.is_symlink() or not key_path.is_file():
                 raise ValueError("local KMS key must be a regular file")
-            if stat.S_IMODE(key_path.stat().st_mode) & 0o077:
-                raise ValueError("local KMS key permissions must be owner-only")
-            return cls(ed25519.Ed25519PrivateKey.from_private_bytes(key_path.read_bytes()))
+            validate_secret_file(key_path)
+            return cls(ed25519.Ed25519PrivateKey.from_private_bytes(read_secret(key_path)))
         key_path.parent.mkdir(parents=True, exist_ok=True)
         signer = cls.generate()
-        fd = os.open(key_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(signer.private_key.private_bytes_raw())
+        write_secret(key_path, signer.private_key.private_bytes_raw())
         return signer
 
 

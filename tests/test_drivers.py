@@ -1,4 +1,8 @@
 from goalcua.drivers.mock import MockDriver
+import pytest
+
+pytest.importorskip("ApplicationServices")
+
 from goalcua.drivers.macos import MacOSDriver
 from goalcua.drivers.macos import utf16_length
 from goalcua.drivers.macos import intersection_ratio, visibility_ratio

@@ -42,6 +42,8 @@ observe → route model → single action → policy → execute → new observa
 
 真实设备验证清单见 [device-validation.md](device-validation.md)。
 
+Windows 驱动与设备预检见 [windows-support.md](windows-support.md)。
+
 ## 边界
 
 - Computer Task Runner 仍是原型，尚未在真实 macOS 设备上执行端到端任务。

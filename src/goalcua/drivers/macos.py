@@ -107,6 +107,8 @@ def _display_bounds() -> list[tuple[float, float, float, float]]:
 
 
 class MacOSDriver:
+    platform = "darwin"
+
     def __init__(self, enable_input: bool = False):
         self.enable_input = enable_input
         self._screenshots: set[str] = set()

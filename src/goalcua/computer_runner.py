@@ -53,6 +53,13 @@ class ComputerPolicy:
     def __init__(self, goal: ComputerGoal):
         self.goal = goal
 
+    @staticmethod
+    def _identity(value: str) -> str:
+        name = value.replace("\\", "/").rstrip("/").split("/")[-1]
+        if name.lower().endswith(".app"):
+            name = name[:-4]
+        return name.lower()
+
     def check(self, action: dict[str, Any], active_app: str | None) -> tuple[bool, str]:
         if not isinstance(action, dict):
             return False, "model action must be a JSON object"
@@ -61,7 +68,7 @@ class ComputerPolicy:
             return False, f"verb is not allowed: {verb}"
         if not active_app:
             return False, "active application is unknown"
-        allowed = {app.lower() for app in self.goal.allowed_apps}
+        allowed = {self._identity(app) for app in self.goal.allowed_apps}
         if active_app.lower() not in allowed:
             return False, f"application is not allowed: {active_app}"
         if verb == "open":
@@ -71,6 +78,15 @@ class ComputerPolicy:
                 if pure.parent != PurePosixPath("/Applications") or pure.suffix.lower() != ".app" or ".." in pure.parts:
                     return False, f"open path is not a canonical /Applications app: {target}"
                 target_name = pure.stem
+            elif "\\" in target or (len(target) > 2 and target[1] == ":"):
+                normalized = target.replace("\\", "/")
+                pure = PurePosixPath(normalized)
+                if ".." in pure.parts or pure.suffix.lower() != ".exe":
+                    return False, f"open path is not a canonical Windows executable: {target}"
+                allowed_paths = {app.replace("\\", "/").lower() for app in self.goal.allowed_apps if "/" in app.replace("\\", "/")}
+                if normalized.lower() not in allowed_paths:
+                    return False, f"open path is not explicitly allowed: {target}"
+                target_name = pure.name
             else:
                 if "/" in target or "://" in target:
                     return False, f"open target must be an application name: {target}"
@@ -101,8 +117,9 @@ class ComputerTaskRunner:
         }
 
     def _messages(self, observation: dict[str, Any]) -> list[dict[str, Any]]:
+        platform = getattr(self.driver, "platform", "unknown")
         system = (
-            "You control a macOS GUI. Return exactly one JSON action. "
+            f"You control a {platform} GUI. Return exactly one JSON action. "
             "Allowed verbs: click, type, press, scroll, open, done. "
             "For click include element_id or x/y. For type include text. "
             "Use done only when the goal is complete. Never output prose."

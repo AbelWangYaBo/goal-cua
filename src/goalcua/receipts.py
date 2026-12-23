@@ -9,6 +9,7 @@ from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from .secretstore import read_secret, validate_secret_file, write_secret
 
 
 class ReceiptSigner:
@@ -26,15 +27,11 @@ class ReceiptSigner:
         if key_path.exists():
             if key_path.is_symlink() or not key_path.is_file():
                 raise ValueError("receipt key must be a regular file, not a symlink")
-            if stat.S_IMODE(key_path.stat().st_mode) & 0o077:
-                raise ValueError("receipt key permissions must be owner-only")
-            return cls(Ed25519PrivateKey.from_private_bytes(key_path.read_bytes()))
+            validate_secret_file(key_path)
+            return cls(Ed25519PrivateKey.from_private_bytes(read_secret(key_path)))
         key_path.parent.mkdir(parents=True, exist_ok=True)
         signer = cls.generate()
-        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(key_path, flags, 0o600)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(signer.private_key.private_bytes_raw())
+        write_secret(key_path, signer.private_key.private_bytes_raw())
         return signer
 
     def sign(self, payload: dict[str, Any]) -> dict[str, Any]:

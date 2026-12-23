@@ -98,6 +98,29 @@ def test_computer_runner_blocks_open_url_and_arbitrary_path(target):
     assert result.status == "blocked"
 
 
+def test_computer_runner_allows_explicit_windows_executable_path():
+    class NotepadDriver(MockDriver):
+        def observe(self):
+            observation = super().observe()
+            observation.active_app = "notepad.exe"
+            return observation
+
+        def execute(self, command):
+            return {"status": "ok"}
+
+    model = FakeModel([json.dumps({"verb": "open", "target": r"C:\Windows\System32\notepad.exe"}), '{"verb":"done"}'])
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=[r"C:\Windows\System32\notepad.exe"], success_criteria={"type": "manual"})
+    result = ComputerTaskRunner(FakeFramework(model), NotepadDriver(), goal).run()
+    assert result.status == "needs_approval"
+
+
+def test_computer_runner_prompt_uses_driver_platform():
+    model = FakeModel(['{"verb":"done"}'])
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "manual"})
+    runner = ComputerTaskRunner(FakeFramework(model), MockDriver(), goal)
+    assert "mock GUI" in runner._messages(runner._observe())[0]["content"]
+
+
 def test_computer_runner_invalid_action_type_returns_failed():
     model = FakeModel(['[]'])
     goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "manual"})

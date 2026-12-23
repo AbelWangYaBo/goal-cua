@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from .secretstore import read_secret, validate_secret_file
 
 
 class ApprovalStore:
@@ -26,13 +27,13 @@ class ApprovalStore:
         key_path = Path(path)
         if key_path.is_symlink() or not key_path.is_file():
             raise ValueError("approval key must be a regular file")
-        if stat.S_IMODE(key_path.stat().st_mode) & 0o077:
-            raise ValueError("approval key permissions must be owner-only")
+        if private:
+            validate_secret_file(key_path)
 
     @classmethod
     def issue(cls, path: str | Path, proposal: str | Path, command: list[str], approver: str, private_key_path: str | Path) -> dict:
         cls._validate_key(private_key_path, private=True)
-        private_key = Ed25519PrivateKey.from_private_bytes(Path(private_key_path).read_bytes())
+        private_key = Ed25519PrivateKey.from_private_bytes(read_secret(private_key_path))
         record = {
             "proposal_sha256": cls._proposal_hash(proposal),
             "command_sha256": cls._command_hash(command),

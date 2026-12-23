@@ -6,6 +6,8 @@ from .base import Driver, Observation
 
 
 class MockDriver:
+    platform = "mock"
+
     def capabilities(self) -> list[str]:
         return ["screenshot", "accessibility", "input"]
 

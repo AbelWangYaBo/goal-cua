@@ -1,6 +1,6 @@
 # Security
 
-GoalCUA 当前提供 macOS 完整框架原型 `v0.6.0`，包含 CSV 产物任务、OpenAI-compatible 模型客户端、macOS CUA 严格闭环、网络执行、签名收据、事务补偿、SoR 回读、密钥轮换、外部锚点、KMS 签名、透明日志、VM 逃逸测试接口，以及 OpenTelemetry、DSSE、CloudEvents、in-toto/SLSA 标准对齐。
+GoalCUA 当前提供跨平台 CUA 框架原型 `v0.7.0`，包含 CSV 产物任务、OpenAI-compatible 模型客户端、macOS/Windows CUA 驱动、网络执行、签名收据、事务补偿、SoR 回读、密钥轮换、外部锚点、KMS 签名、透明日志、VM 逃逸测试接口，以及 OpenTelemetry、DSSE、CloudEvents、in-toto/SLSA 标准对齐。
 
 当前已实现：
 
@@ -19,6 +19,6 @@ GoalCUA 当前提供 macOS 完整框架原型 `v0.6.0`，包含 CSV 产物任务
 - `goalcua` 是可信操作员核心 CLI，提供 run/verify/replay/bench/propose，不应直接交给不可信 Agent。
 - RSI 评测、收据、密钥轮换、锚点、SoR 与 VM 操作只通过可信操作员/CI 的库 API 调用。
 - MCP 公共工具只接受可信合同根目录内的 Contract。
-- 已提供 FileSystem/SQLite SoR 与 VM 沙箱接口，但尚未完成生产 VM 逃逸测试、多租户治理或真实 GUI 端到端评测。
+- 已提供 FileSystem/SQLite SoR 与 VM 沙箱接口，但尚未完成生产 VM 逃逸测试、多租户治理或 macOS/Windows 真实 GUI 端到端评测。
 
 如发现安全问题，请通过 GitHub 的私有安全报告功能联系维护者，不要公开包含敏感细节。

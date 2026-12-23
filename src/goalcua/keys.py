@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import fcntl
 import json
 import os
 import stat
@@ -12,6 +11,8 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from .filelock import exclusive_file_lock
+from .secretstore import read_secret, validate_secret_file, write_secret
 
 
 class KeyRing:
@@ -26,20 +27,15 @@ class KeyRing:
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.directory.is_symlink():
             raise ValueError("keyring directory must not be a symlink")
-        fd = os.open(self.directory / ".lock", os.O_CREAT | os.O_RDWR, 0o600)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+        with exclusive_file_lock(self.directory / ".lock"):
             yield
-        finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-            os.close(fd)
 
     @staticmethod
-    def _validate_file(path: Path) -> None:
+    def _validate_file(path: Path, secret: bool = False) -> None:
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"keyring file must be a regular file: {path.name}")
-        if stat.S_IMODE(path.stat().st_mode) & 0o077:
-            raise ValueError(f"keyring file permissions must be owner-only: {path.name}")
+        if secret:
+            validate_secret_file(path)
 
     @classmethod
     def _load_unlocked(cls, root: Path) -> "KeyRing":
@@ -47,9 +43,7 @@ class KeyRing:
         if not manifest.exists():
             key_id = uuid.uuid4().hex
             private_key = Ed25519PrivateKey.generate()
-            fd = os.open(root / f"{key_id}.pem", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(private_key.private_bytes_raw())
+            write_secret(root / f"{key_id}.pem", private_key.private_bytes_raw())
             ring = cls(root, {key_id: private_key}, key_id)
             ring._save_manifest_unlocked()
             return ring
@@ -58,8 +52,8 @@ class KeyRing:
         keys: dict[str, Ed25519PrivateKey] = {}
         for key_id in data["keys"]:
             path = root / f"{key_id}.pem"
-            cls._validate_file(path)
-            keys[key_id] = Ed25519PrivateKey.from_private_bytes(path.read_bytes())
+            cls._validate_file(path, secret=True)
+            keys[key_id] = Ed25519PrivateKey.from_private_bytes(read_secret(path))
         return cls(root, keys, data["active"], set(data.get("revoked", [])))
 
     @classmethod
@@ -90,9 +84,7 @@ class KeyRing:
             latest = self._load_unlocked(self.directory)
             key_id = uuid.uuid4().hex
             private_key = Ed25519PrivateKey.generate()
-            fd = os.open(self.directory / f"{key_id}.pem", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(private_key.private_bytes_raw())
+            write_secret(self.directory / f"{key_id}.pem", private_key.private_bytes_raw())
             latest.keys[key_id] = private_key
             latest.active_key_id = key_id
             latest._save_manifest_unlocked()

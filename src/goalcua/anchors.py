@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import http.client
 import ipaddress
@@ -12,6 +11,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import httpx
+from .filelock import exclusive_file_lock
 
 
 class FileAnchor:
@@ -22,13 +22,8 @@ class FileAnchor:
     @contextmanager
     def _lock(self) -> Iterator[None]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self.path.with_name(self.path.name + ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+        with exclusive_file_lock(self.path.with_name(self.path.name + ".lock")):
             yield
-        finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-            os.close(fd)
 
     def _records(self) -> list[dict[str, Any]]:
         if not self.path.exists():
