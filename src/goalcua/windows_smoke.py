@@ -40,7 +40,7 @@ def wait_for_notepad(driver: WindowsDriver, timeout: float = 10) -> dict[str, An
     raise TimeoutError("Notepad did not become the foreground application")
 
 
-def run_smoke(output: Path, text: str) -> dict[str, Any]:
+def run_smoke(output: Path, text: str, observe_only: bool = False) -> dict[str, Any]:
     output.mkdir(parents=True, exist_ok=True)
     driver = WindowsDriver(enable_input=True)
     try:
@@ -59,6 +59,14 @@ def run_smoke(output: Path, text: str) -> dict[str, Any]:
         wait_for_notepad(driver)
         observed = driver.observe()
         save_observation(output, "02-notepad", observed)
+        if observe_only:
+            return {
+                "status": "ok",
+                "mode": "observe-only",
+                "active_app": observed.active_app,
+                "element_count": len(observed.elements),
+                "output": str(output),
+            }
         target = next(
             (
                 item
@@ -98,8 +106,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="goalcua-windows-smoke")
     parser.add_argument("--output", default="runs/windows-smoke")
     parser.add_argument("--text", default="GoalCUA-Windows-Smoke")
+    parser.add_argument("--observe-only", action="store_true")
     args = parser.parse_args(argv)
-    result = run_smoke(Path(args.output), args.text)
+    result = run_smoke(Path(args.output), args.text, args.observe_only)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
