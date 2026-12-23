@@ -60,6 +60,8 @@ uv run goalcua-device-check
 - 验证管理员权限应用与 UAC 边界。
 - 记录 Windows 版本、DPI、应用版本与 trace。
 
+局域网远程控制见 [windows-lan-agent.md](windows-lan-agent.md)。
+
 ## 已知边界
 
 - 未在真实 Windows 设备执行端到端任务。
