@@ -103,16 +103,27 @@ class WindowsDriver:
 
 class NativeWindowsBackend:
     def active_window(self) -> dict[str, Any]:
+        import ctypes
+        from ctypes import wintypes
+
         import win32gui
+        import win32api
         import win32process
 
         hwnd = win32gui.GetForegroundWindow()
         _, pid = win32process.GetWindowThreadProcessId(hwnd)
-        process = win32process.OpenProcess(0x1000, False, pid)
+        process = win32api.OpenProcess(0x1000, False, pid)
         try:
-            exe = win32process.QueryFullProcessImageNameW(process, 0)[0]
+            kernel32 = ctypes.windll.kernel32
+            kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+            kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+            buffer = ctypes.create_unicode_buffer(32768)
+            size = wintypes.DWORD(len(buffer))
+            if not kernel32.QueryFullProcessImageNameW(wintypes.HANDLE(int(process)), 0, buffer, ctypes.byref(size)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            exe = buffer.value
         finally:
-            win32process.CloseHandle(process)
+            win32api.CloseHandle(process)
         return {
             "hwnd": hwnd,
             "exe": Path(exe).name,
