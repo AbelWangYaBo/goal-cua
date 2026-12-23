@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.0
+
+- Add Windows continuous screen observation with screenshot/UIA change detection and JSONL event streaming.
+- Add realtime Goal controller with correction, pause/resume, stop, takeover, and generation-safe action cancellation.
+- Add strict LLM planner schema, deterministic UIA verification, and human approval for risky actions.
+- Add cross-app research scenario harness spanning BrowserDriver and WindowsDriver.
+- Add bounded failure injection for extraction mismatch, write timeout, and missing trace steps.
+- Verify on Windows: continuous stream, realtime correction/takeover, cross-app brief generation, and three fault-injection failures.
+- Keep user-side voice input deferred; screen-side continuous observation is supported.
+
 ## v0.8.2
 
 - Fix the fault-injection out-of-scope scenario to use a path outside all allowed write roots.
