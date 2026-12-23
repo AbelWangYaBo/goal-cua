@@ -7,6 +7,7 @@ from goalcua.drivers.macos import MacOSDriver
 from goalcua.drivers.macos import utf16_length
 from goalcua.drivers.macos import intersection_ratio, visibility_ratio
 from goalcua.drivers.base import Observation
+import goalcua.drivers.macos as macos
 
 
 def test_mock_driver_observe_and_execute():
@@ -77,3 +78,13 @@ def test_macos_driver_open_rejects_url_and_arbitrary_path(monkeypatch):
     for target in ("https://example.com/Safari.app", "/tmp/Safari.app"):
         result = driver.execute({"verb": "open", "target": target, "observation_id": "obs", "expected_active_app": "FixtureApp"})
         assert result["status"] == "blocked"
+
+
+def test_macos_ax_copy_handles_pyobjc_out_tuple(monkeypatch):
+    monkeypatch.setattr(macos, "AXUIElementCopyAttributeValue", lambda element, attribute, out: (0, "value"))
+    assert macos._ax_copy(object(), "attribute") == "value"
+
+
+def test_macos_ax_value_handles_pyobjc_out_tuple(monkeypatch):
+    monkeypatch.setattr(macos, "AXValueGetValue", lambda value, value_type, out: (True, "parsed"))
+    assert macos._ax_value(object(), "type") == "parsed"

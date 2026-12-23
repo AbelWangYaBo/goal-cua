@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "goalcua"
-version = "0.8.0"
+version = "0.8.1"
 description = "Goal-driven computer use with artifact contracts, verification, audit and bounded RSI."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,6 +36,7 @@ goalcua-framework = "goalcua.framework_cli:main"
 goalcua-transparency-log = "goalcua.transparency_server:main"
 goalcua-device-check = "goalcua.device_cli:main"
 goalcua-windows-smoke = "goalcua.windows_smoke:main"
+goalcua-macos-smoke = "goalcua.macos_smoke:main"
 goalcua-browser-smoke = "goalcua.browser_smoke:main"
 
 [tool.setuptools.packages.find]

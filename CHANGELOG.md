@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.1
+
+- Fix macOS PyObjC Accessibility out-parameter handling for `AXUIElementCopyAttributeValue` and `AXValueGetValue`.
+- Use `NSScreen.screens()` for display bounds and `NSWorkspace` for the localized foreground app name.
+- Fix application opening to use `open -a` for application names.
+- Add `goalcua-macos-smoke` for real observe → click → type → fresh observation verification.
+- Verify macOS TextEdit CUA E2E and document remaining occlusion and standards-integration limits.
+
 ## v0.8.0
 
 - Add Windows CUA driver with UIA observation, canonical executable binding, screenshot cropping, Job Object timeouts, and `--observe-only` smoke mode.

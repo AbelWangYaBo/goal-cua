@@ -30,7 +30,7 @@ from ApplicationServices import (
     kAXFocusedApplicationAttribute,
     kAXFocusedUIElementAttribute,
 )
-from AppKit import NSWorkspace
+from AppKit import NSScreen, NSWorkspace
 from Quartz import (
     CGEventCreateKeyboardEvent,
     CGEventCreateMouseEvent,
@@ -40,8 +40,6 @@ from Quartz import (
     kCGHIDEventTap,
     kCGMouseButtonLeft,
     kCGScrollEventUnitPixel,
-    CGDisplayBounds,
-    CGGetActiveDisplayList,
 )
 
 from .base import Driver, Observation
@@ -87,23 +85,39 @@ def visibility_ratio(
 
 
 def _ax_bounds(element: Any) -> tuple[float, float, float, float] | None:
-    position = AXUIElementCopyAttributeValue(element, kAXPositionAttribute)
-    size = AXUIElementCopyAttributeValue(element, kAXSizeAttribute)
+    position = _ax_copy(element, kAXPositionAttribute)
+    size = _ax_copy(element, kAXSizeAttribute)
     if not position or not size:
         return None
-    point = (ctypes.c_double * 2)()
-    dimensions = (ctypes.c_double * 2)()
-    if not AXValueGetValue(position, kAXValueCGPointType, point) or not AXValueGetValue(size, kAXValueCGSizeType, dimensions):
+    point = _ax_value(position, kAXValueCGPointType)
+    dimensions = _ax_value(size, kAXValueCGSizeType)
+    if point is None or dimensions is None:
         return None
-    return (float(point[0]), float(point[1]), float(dimensions[0]), float(dimensions[1]))
+    return (float(point.x), float(point.y), float(dimensions.width), float(dimensions.height))
+
+
+def _ax_value(value: Any, value_type: Any) -> Any:
+    result = AXValueGetValue(value, value_type, None)
+    if isinstance(result, tuple):
+        success, parsed = result
+        return parsed if success else None
+    return result
+
+
+def _ax_copy(element: Any, attribute: Any) -> Any:
+    result = AXUIElementCopyAttributeValue(element, attribute, None)
+    if isinstance(result, tuple):
+        error, value = result
+        return value if error == 0 else None
+    return result
 
 
 def _display_bounds() -> list[tuple[float, float, float, float]]:
-    displays = (ctypes.c_uint32 * 32)()
-    count = ctypes.c_uint32(0)
-    if CGGetActiveDisplayList(32, displays, ctypes.byref(count)) != 0:
-        return []
-    return [tuple(CGDisplayBounds(displays[index])) for index in range(count.value)]
+    bounds = []
+    for screen in NSScreen.screens():
+        frame = screen.frame()
+        bounds.append((float(frame.origin.x), float(frame.origin.y), float(frame.size.width), float(frame.size.height)))
+    return bounds
 
 
 class MacOSDriver:
@@ -153,7 +167,10 @@ class MacOSDriver:
                     return {"status": "blocked", "reason": "open path is not a canonical /Applications app"}
             elif "/" in target or "://" in target:
                 return {"status": "blocked", "reason": "open target must be an application name"}
-            subprocess.run(["/usr/bin/open", target], check=True)
+            if target.startswith("/"):
+                subprocess.run(["/usr/bin/open", target], check=True)
+            else:
+                subprocess.run(["/usr/bin/open", "-a", target], check=True)
             return {"status": "ok"}
         if not AXIsProcessTrusted():
             return {"status": "blocked", "reason": "Accessibility permission is required"}
@@ -196,8 +213,8 @@ class MacOSDriver:
     def _focused_element(self) -> str | None:
         try:
             pid = NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier()
-            focused = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute)
-            title = AXUIElementCopyAttributeValue(focused, kAXTitleAttribute) if focused else None
+            focused = _ax_copy(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute)
+            title = _ax_copy(focused, kAXTitleAttribute) if focused else None
             return str(title or focused)
         except Exception:
             return None
@@ -211,7 +228,7 @@ class MacOSDriver:
         except Exception:
             return elements
         displays = _display_bounds()
-        windows = AXUIElementCopyAttributeValue(root, kAXWindowsAttribute) or []
+        windows = _ax_copy(root, kAXWindowsAttribute) or []
         queue = []
         for window in list(windows)[:20]:
             queue.append((window, 0, _ax_bounds(window)))
@@ -220,10 +237,10 @@ class MacOSDriver:
         while queue and len(elements) < 500:
             element, depth, window_bounds = queue.pop(0)
             try:
-                role = AXUIElementCopyAttributeValue(element, kAXRoleAttribute)
-                title = AXUIElementCopyAttributeValue(element, kAXTitleAttribute)
-                value = AXUIElementCopyAttributeValue(element, kAXValueAttribute)
-                hidden = AXUIElementCopyAttributeValue(element, kAXHiddenAttribute)
+                role = _ax_copy(element, kAXRoleAttribute)
+                title = _ax_copy(element, kAXTitleAttribute)
+                value = _ax_copy(element, kAXValueAttribute)
+                hidden = _ax_copy(element, kAXHiddenAttribute)
                 bounds = _ax_bounds(element)
                 visible_ratio = 0.0
                 if bounds and not hidden:
@@ -241,7 +258,7 @@ class MacOSDriver:
                         "visible_ratio": visible_ratio,
                     })
                 if depth < 20:
-                    children = AXUIElementCopyAttributeValue(element, kAXChildrenAttribute) or []
+                    children = _ax_copy(element, kAXChildrenAttribute) or []
                     queue.extend((child, depth + 1, window_bounds) for child in list(children)[:100])
             except Exception:
                 continue
@@ -249,13 +266,7 @@ class MacOSDriver:
 
     def _active_app(self) -> str | None:
         try:
-            result = subprocess.run(
-                ["/usr/bin/osascript", "-e", 'tell application "System Events" to get name of first application process whose frontmost is true'],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            return result.stdout.strip()
+            return NSWorkspace.sharedWorkspace().frontmostApplication().localizedName()
         except Exception:
             return None
 
