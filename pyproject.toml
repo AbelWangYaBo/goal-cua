@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "goalcua"
-version = "0.8.1"
+version = "0.8.2"
 description = "Goal-driven computer use with artifact contracts, verification, audit and bounded RSI."
 readme = "README.md"
 requires-python = ">=3.11"

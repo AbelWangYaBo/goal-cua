@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.2
+
+- Fix the fault-injection out-of-scope scenario to use a path outside all allowed write roots.
+- Skip macOS smoke tests during Windows pytest collection.
+- Validate the full run → verify → replay → benchmark task chain on macOS before Windows retest.
+
 ## v0.8.1
 
 - Fix macOS PyObjC Accessibility out-parameter handling for `AXUIElementCopyAttributeValue` and `AXValueGetValue`.

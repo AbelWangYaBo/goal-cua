@@ -1,3 +1,7 @@
+import pytest
+
+pytest.importorskip("ApplicationServices")
+
 from goalcua.drivers.base import Observation
 from goalcua.macos_smoke import run_smoke
 
