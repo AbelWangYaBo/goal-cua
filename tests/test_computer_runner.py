@@ -166,3 +166,52 @@ def test_computer_runner_includes_screenshot_in_vision_message(tmp_path):
     observation["screenshot_path"] = str(screenshot)
     messages = runner._messages(observation)
     assert messages[1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_computer_runner_visual_success_uses_vision_model(tmp_path):
+    screenshot = tmp_path / "screen.png"
+    screenshot.write_bytes(b"png-data")
+
+    class ScreenshotDriver(MockDriver):
+        def observe(self):
+            observation = super().observe()
+            observation.screenshot_path = str(screenshot)
+            return observation
+
+    model = FakeModel(['{"verb":"done"}', '{"success":true,"reason":"invoice visible"}'])
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "visual", "prompt": "Invoice is visible"})
+    result = ComputerTaskRunner(FakeFramework(model), ScreenshotDriver(), goal).run()
+    assert result.status == "succeeded"
+    assert model.calls == 2
+
+
+def test_computer_policy_allows_browser_origin():
+    from goalcua.computer_runner import ComputerPolicy
+
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["example.com"], success_criteria={"type": "manual"})
+    allowed, reason = ComputerPolicy(goal).check({"verb": "click"}, "https://example.com/page")
+    assert allowed, reason
+
+
+def test_computer_policy_blocks_untrusted_browser_origin():
+    from goalcua.computer_runner import ComputerPolicy
+
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["example.com"], success_criteria={"type": "manual"})
+    allowed, _ = ComputerPolicy(goal).check({"verb": "click"}, "https://evil.example/page")
+    assert not allowed
+
+
+def test_computer_policy_allows_browser_open_to_allowed_origin():
+    from goalcua.computer_runner import ComputerPolicy
+
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["https://example.com"], success_criteria={"type": "manual"})
+    allowed, reason = ComputerPolicy(goal).check({"verb": "open", "target": "https://example.com/next"}, "https://example.com")
+    assert allowed, reason
+
+
+def test_computer_policy_allows_browser_open_from_blank_page():
+    from goalcua.computer_runner import ComputerPolicy
+
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["example.com"], success_criteria={"type": "manual"})
+    allowed, reason = ComputerPolicy(goal).check({"verb": "open", "target": "https://example.com"}, "about:blank")
+    assert allowed, reason

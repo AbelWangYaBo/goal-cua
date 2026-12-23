@@ -20,6 +20,7 @@ dependencies = [
     "opentelemetry-exporter-otlp>=1.46.2",
     "opentelemetry-sdk>=1.46.2",
     "paramiko>=5.1.0",
+    "playwright>=1.49.0",
     "pyobjc-framework-applicationservices==13.1; sys_platform == 'darwin'",
     "pyobjc-framework-cocoa==13.1; sys_platform == 'darwin'",
     "pyobjc-framework-quartz==13.1; sys_platform == 'darwin'",
@@ -35,6 +36,7 @@ goalcua-framework = "goalcua.framework_cli:main"
 goalcua-transparency-log = "goalcua.transparency_server:main"
 goalcua-device-check = "goalcua.device_cli:main"
 goalcua-windows-smoke = "goalcua.windows_smoke:main"
+goalcua-browser-smoke = "goalcua.browser_smoke:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

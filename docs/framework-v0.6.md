@@ -25,6 +25,7 @@ observe → route model → single action → policy → execute → new observa
 - macOS 驱动读取 Accessibility 元素并支持 `element_id` AXPress。
 - `done` 必须经过成功条件验证。
 - 支持 `element_present`、`element_visible` 与 `manual` 成功条件。
+- 支持 `visual` 成功条件：使用 vision 模型对最新截图进行 JSON 判定。
 - `element_visible` 根据 AX bounds、窗口 bounds、屏幕 bounds 与可见比例验收。
 - 可选写入审计 trace。
 - trace 包含 observation、action、result 与终态。
@@ -43,6 +44,8 @@ observe → route model → single action → policy → execute → new observa
 真实设备验证清单见 [device-validation.md](device-validation.md)。
 
 Windows 驱动与设备预检见 [windows-support.md](windows-support.md)。
+
+Browser 驱动见 [browser-support.md](browser-support.md)。
 
 ## 边界
 

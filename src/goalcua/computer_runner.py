@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from pathlib import PurePosixPath
 from typing import Any
+from urllib.parse import urlparse
 
 from .config import DataClass
 from .drivers.base import Driver
@@ -30,7 +31,9 @@ class ComputerGoal:
             raise ValueError("max_steps must be >= 1")
         if self.success_criteria.get("type") in {"element_present", "element_visible"} and not str(self.success_criteria.get("name", "")).strip():
             raise ValueError(f"{self.success_criteria.get('type')} requires a non-empty name")
-        if self.success_criteria.get("type") not in {"element_present", "element_visible", "manual"}:
+        if self.success_criteria.get("type") == "visual" and not str(self.success_criteria.get("prompt", "")).strip():
+            raise ValueError("visual requires a non-empty prompt")
+        if self.success_criteria.get("type") not in {"element_present", "element_visible", "visual", "manual"}:
             raise ValueError("unsupported success criteria")
         if self.success_criteria.get("type") == "element_visible":
             ratio = self.success_criteria.get("min_visible_ratio", 0.8)
@@ -69,10 +72,23 @@ class ComputerPolicy:
         if not active_app:
             return False, "active application is unknown"
         allowed = {self._identity(app) for app in self.goal.allowed_apps}
-        if active_app.lower() not in allowed:
-            return False, f"application is not allowed: {active_app}"
+        allowed_hosts = {
+            (urlparse(app).hostname if "://" in app else urlparse("//" + app).hostname or app).lower()
+            for app in self.goal.allowed_apps
+        }
+        blank_browser_start = active_app.lower() == "about:blank" and verb == "open"
+        if not blank_browser_start:
+            if active_app.lower().startswith(("http://", "https://")):
+                if (urlparse(active_app).hostname or "").lower() not in allowed_hosts:
+                    return False, f"application is not allowed: {active_app}"
+            elif active_app.lower() not in allowed:
+                return False, f"application is not allowed: {active_app}"
         if verb == "open":
             target = str(action.get("target", "")).strip()
+            if target.lower().startswith(("http://", "https://")):
+                if (urlparse(target).hostname or "").lower() not in allowed_hosts:
+                    return False, f"open target is not an allowed application: {target}"
+                return True, ""
             if target.startswith("/"):
                 pure = PurePosixPath(target)
                 if pure.parent != PurePosixPath("/Applications") or pure.suffix.lower() != ".app" or ".." in pure.parts:
@@ -118,11 +134,17 @@ class ComputerTaskRunner:
 
     def _messages(self, observation: dict[str, Any]) -> list[dict[str, Any]]:
         platform = getattr(self.driver, "platform", "unknown")
+        capabilities = set(self.driver.capabilities())
+        action_hint = (
+            "For click include element_id. For type include element_id and text. "
+            if "dom" in capabilities
+            else "For click include element_id or x/y. For type include text. "
+        )
         system = (
             f"You control a {platform} GUI. Return exactly one JSON action. "
             "Allowed verbs: click, type, press, scroll, open, done. "
-            "For click include element_id or x/y. For type include text. "
-            "Use done only when the goal is complete. Never output prose."
+            + action_hint
+            + "Use done only when the goal is complete. Never output prose."
         )
         text = json.dumps({"goal": self.goal.objective, "observation": observation}, ensure_ascii=False)
         screenshot = observation.get("screenshot_path")
@@ -137,6 +159,32 @@ class ComputerTaskRunner:
         criteria = self.goal.success_criteria
         if criteria.get("type") == "manual":
             return "needs_approval"
+        if criteria.get("type") == "visual":
+            screenshot = observation.get("screenshot_path")
+            if not screenshot or not Path(screenshot).is_file():
+                return "failed"
+            route = self.framework.route(
+                capabilities=["vision"],
+                data_class=self.goal.data_class,
+                priority=self.goal.priority,
+                min_trust=self.goal.min_trust,
+            )
+            model = getattr(self.framework, "model", None) or self.framework.model_client
+            image = base64.b64encode(Path(screenshot).read_bytes()).decode("ascii")
+            messages = [
+                {"role": "system", "content": "Verify whether the screenshot satisfies the user's success condition. Return JSON with success boolean and reason string."},
+                {"role": "user", "content": [
+                    {"type": "text", "text": str(criteria.get("prompt", ""))},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}},
+                ]},
+            ]
+            response = model.complete(route.endpoint, messages)
+            content = response.content if hasattr(response, "content") else response["content"]
+            try:
+                verdict = json.loads(content)
+            except json.JSONDecodeError:
+                return "failed"
+            return "succeeded" if isinstance(verdict, dict) and verdict.get("success") is True else "failed"
         if criteria.get("type") == "element_present":
             expected = str(criteria.get("name", "")).lower()
             if any(expected in str(element.get("name", "")).lower() for element in observation.get("elements", [])):
