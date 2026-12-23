@@ -1,13 +1,5 @@
 # GoalCUA Windows 局域网 Agent 配置
 
-如果 Mac 已启动局域网 bootstrap 服务，Windows 设备可直接打开：
-
-```text
-http://192.168.1.184:18080/windows-lan-quickstart.md
-```
-
-该页面使用当前 Mac 的真实局域网 IP，并提供一键配置命令。
-
 ## 架构
 
 ```text
