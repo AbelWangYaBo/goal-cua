@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import ntpath
 import os
 import tempfile
 import uuid
@@ -126,7 +127,7 @@ class NativeWindowsBackend:
             win32api.CloseHandle(process)
         return {
             "hwnd": hwnd,
-            "exe": Path(exe).name,
+            "exe": ntpath.basename(exe),
             "exe_path": exe,
             "title": win32gui.GetWindowText(hwnd),
             "bounds": win32gui.GetWindowRect(hwnd),
