@@ -202,6 +202,122 @@ def build_event(
     }
 
 
+def iter_events(
+    output_dir: str | Path = "",
+    duration: float = 15.0,
+    fps: float = 5.0,
+    region: str = "window",
+    active_window_fn: Callable[[], dict[str, Any]] = _native_active_window,
+    uia_elements_fn: Callable[[int], list[dict[str, Any]]] = _native_uia_elements,
+    capture_fn: Callable[[tuple[int, int, int, int] | None], tuple[bytes, tuple[int, int]]] = _native_capture,
+    stop_fn: Callable[[], bool] | None = None,
+    stats: dict[str, Any] | None = None,
+):
+    """Yield change-detection events in real time as frames are captured."""
+    if fps <= 0 or duration <= 0:
+        raise ValueError("duration and fps must be positive")
+    out = Path(output_dir) if output_dir else None
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+    interval = 1.0 / fps
+    deadline = time.monotonic() + duration
+
+    previous_window: dict[str, Any] | None = None
+    previous_elements: list[dict[str, Any]] = []
+    previous_rgb: bytes | None = None
+    previous_sha: str | None = None
+    latencies: list[float] = []
+    capture_ms: list[float] = []
+    frames = 0
+
+    if stats is not None:
+        stats.update({"frames": 0, "latencies": latencies, "capture_ms": capture_ms})
+
+    while True:
+        if stop_fn and stop_fn():
+            break
+        frame_start = time.monotonic()
+        if frame_start >= deadline:
+            break
+        observation_id = uuid.uuid4().hex
+        observation_ts = utc_now()
+        try:
+            active = active_window_fn()
+            hwnd = int(active.get("hwnd", 0))
+            bounds = active.get("bounds")
+            capture_region = tuple(bounds) if region == "window" and bounds else None
+            rgb, size = capture_fn(capture_region)
+            elements = snapshot_elements(uia_elements_fn(hwnd)) if hwnd else []
+        except Exception as exc:
+            frames += 1
+            if stats is not None:
+                stats["frames"] = frames
+            yield build_event(
+                "capture_error", observation_id, "", "", [], None,
+                {"error": f"{type(exc).__name__}: {exc}"},
+                timestamp=observation_ts,
+            )
+            if time.monotonic() + interval >= deadline:
+                break
+            time.sleep(max(0.0, interval - (time.monotonic() - frame_start)))
+            continue
+
+        frames += 1
+        capture_ms.append(round((time.monotonic() - frame_start) * 1000, 2))
+        if stats is not None:
+            stats["frames"] = frames
+        active_app = str(active.get("exe") or "")
+        window_title = str(active.get("title") or "")
+        sha = screenshot_sha256(rgb)
+        if previous_rgb is None:
+            previous_window, previous_elements, previous_rgb, previous_sha = active, elements, rgb, sha
+            elapsed = time.monotonic() - frame_start
+            if elapsed < interval and time.monotonic() + (interval - elapsed) < deadline:
+                time.sleep(interval - elapsed)
+            continue
+        shot_diff = screenshot_diff(previous_rgb, rgb)
+        window_changes = diff_active_window(previous_window, active)
+        element_changes = diff_elements(previous_elements, elements)
+        latency_ms = round((time.monotonic() - frame_start) * 1000, 2) if (window_changes or shot_diff["changed"] or element_changes) else 0.0
+        if latency_ms:
+            latencies.append(latency_ms)
+
+        screenshot_path: str | None = None
+        frame_events: list[dict[str, Any]] = []
+        if window_changes:
+            frame_events.append(build_event(
+                EVENT_ACTIVE_WINDOW, observation_id, active_app, window_title,
+                [], None, {"changes": window_changes, "detection_latency_ms": latency_ms, "size": list(size)},
+                timestamp=observation_ts,
+            ))
+        if shot_diff["changed"]:
+            if out is not None:
+                screenshot_path = str(out / f"obs-{observation_id}.png")
+                (out / f"obs-{observation_id}.png").write_bytes(_png_from_rgb(rgb, size))
+            frame_events.append(build_event(
+                EVENT_SCREENSHOT, observation_id, active_app, window_title,
+                [], screenshot_path,
+                {"sha256": sha, "previous_sha256": previous_sha, "diff": shot_diff,
+                 "detection_latency_ms": latency_ms, "size": list(size)},
+                timestamp=observation_ts,
+            ))
+        if element_changes:
+            frame_events.append(build_event(
+                EVENT_UIA, observation_id, active_app, window_title,
+                element_changes, screenshot_path,
+                {"change_count": len(element_changes), "element_count": len(elements),
+                 "detection_latency_ms": latency_ms},
+                timestamp=observation_ts,
+            ))
+        for event in frame_events:
+            yield event
+
+        previous_window, previous_elements, previous_rgb, previous_sha = active, elements, rgb, sha
+        elapsed = time.monotonic() - frame_start
+        if elapsed < interval and time.monotonic() + (interval - elapsed) < deadline:
+            time.sleep(interval - elapsed)
+
+
 def run_stream(
     output_dir: str | Path,
     duration: float = 15.0,
@@ -213,114 +329,28 @@ def run_stream(
     stop_fn: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Run the observation loop and write events.jsonl + changed screenshots."""
-    if fps <= 0 or duration <= 0:
-        raise ValueError("duration and fps must be positive")
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     events_path = out / "events.jsonl"
-    interval = 1.0 / fps
-    deadline = time.monotonic() + duration
-
-    previous_window: dict[str, Any] | None = None
-    previous_elements: list[dict[str, Any]] = []
-    previous_rgb: bytes | None = None
-    previous_sha: str | None = None
+    stats: dict[str, Any] = {}
     events: list[dict[str, Any]] = []
-    latencies: list[float] = []
-    capture_ms: list[float] = []
-    frames = 0
-
     with events_path.open("w", encoding="utf-8") as handle:
-        while True:
-            if stop_fn and stop_fn():
-                break
-            frame_start = time.monotonic()
-            if frame_start >= deadline:
-                break
-            observation_id = uuid.uuid4().hex
-            observation_ts = utc_now()
-            try:
-                active = active_window_fn()
-                hwnd = int(active.get("hwnd", 0))
-                bounds = active.get("bounds")
-                capture_region = tuple(bounds) if region == "window" and bounds else None
-                rgb, size = capture_fn(capture_region)
-                elements = snapshot_elements(uia_elements_fn(hwnd)) if hwnd else []
-            except Exception as exc:
-                event = build_event(
-                    "capture_error", observation_id, "", "", [], None,
-                    {"error": f"{type(exc).__name__}: {exc}"},
-                    timestamp=observation_ts,
-                )
-                handle.write(json.dumps(event, ensure_ascii=False) + "\n")
-                events.append(event)
-                frames += 1
-                if time.monotonic() + interval >= deadline:
-                    break
-                time.sleep(max(0.0, interval - (time.monotonic() - frame_start)))
-                continue
-
-            frames += 1
-            capture_ms.append(round((time.monotonic() - frame_start) * 1000, 2))
-            active_app = str(active.get("exe") or "")
-            window_title = str(active.get("title") or "")
-            sha = screenshot_sha256(rgb)
-            if previous_rgb is None:
-                previous_window, previous_elements, previous_rgb, previous_sha = active, elements, rgb, sha
-                elapsed = time.monotonic() - frame_start
-                if elapsed < interval and time.monotonic() + (interval - elapsed) < deadline:
-                    time.sleep(interval - elapsed)
-                continue
-            shot_diff = screenshot_diff(previous_rgb, rgb)
-            window_changes = diff_active_window(previous_window, active)
-            element_changes = diff_elements(previous_elements, elements)
-            latency_ms = round((time.monotonic() - frame_start) * 1000, 2) if (window_changes or shot_diff["changed"] or element_changes) else 0.0
-            if latency_ms:
-                latencies.append(latency_ms)
-
-            screenshot_path: str | None = None
-            frame_events: list[dict[str, Any]] = []
-            if window_changes:
-                frame_events.append(build_event(
-                    EVENT_ACTIVE_WINDOW, observation_id, active_app, window_title,
-                    [], None, {"changes": window_changes, "detection_latency_ms": latency_ms, "size": list(size)},
-                    timestamp=observation_ts,
-                ))
-            if shot_diff["changed"]:
-                screenshot_path = str(out / f"obs-{observation_id}.png")
-                (out / f"obs-{observation_id}.png").write_bytes(_png_from_rgb(rgb, size))
-                frame_events.append(build_event(
-                    EVENT_SCREENSHOT, observation_id, active_app, window_title,
-                    [], screenshot_path,
-                    {"sha256": sha, "previous_sha256": previous_sha, "diff": shot_diff,
-                     "detection_latency_ms": latency_ms, "size": list(size)},
-                    timestamp=observation_ts,
-                ))
-            if element_changes:
-                frame_events.append(build_event(
-                    EVENT_UIA, observation_id, active_app, window_title,
-                    element_changes, screenshot_path,
-                    {"change_count": len(element_changes), "element_count": len(elements),
-                     "detection_latency_ms": latency_ms},
-                    timestamp=observation_ts,
-                ))
-            for event in frame_events:
-                handle.write(json.dumps(event, ensure_ascii=False) + "\n")
-                events.append(event)
+        for event in iter_events(
+            out, duration=duration, fps=fps, region=region,
+            active_window_fn=active_window_fn, uia_elements_fn=uia_elements_fn,
+            capture_fn=capture_fn, stop_fn=stop_fn, stats=stats,
+        ):
+            handle.write(json.dumps(event, ensure_ascii=False) + "\n")
             handle.flush()
-
-            previous_window, previous_elements, previous_rgb, previous_sha = active, elements, rgb, sha
-            elapsed = time.monotonic() - frame_start
-            if elapsed < interval and time.monotonic() + (interval - elapsed) < deadline:
-                time.sleep(interval - elapsed)
-
+            events.append(event)
+    latencies, capture_ms = stats.get("latencies", []), stats.get("capture_ms", [])
     summary = {
         "output": str(out),
         "events_path": str(events_path),
         "duration_seconds": duration,
         "fps": fps,
         "region": region,
-        "frames": frames,
+        "frames": stats.get("frames", 0),
         "event_count": len(events),
         "event_types": {kind: sum(1 for e in events if e["event_type"] == kind) for kind in sorted({e["event_type"] for e in events})},
         "avg_detection_latency_ms": round(sum(latencies) / len(latencies), 2) if latencies else 0.0,
