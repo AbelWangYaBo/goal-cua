@@ -7,9 +7,11 @@
 | Windows CUA | Windows 11 / Notepad | observe → click → type → fresh UIA observation 通过 |
 | Windows BrowserDriver | Windows 11 / Chromium 161 | `Hello GoalCUA` 冒烟通过 |
 | Windows 全量测试 | Windows 11 / Python 3.13 | 200 passed / 10 skipped / 0 failed |
+| Windows 完整任务链 | Windows 11 / v0.8.2 | run → verify → replay → bench 全部通过，pytest 201 passed / 11 skipped |
 | macOS CUA | macOS / TextEdit | observe → click → type → fresh AX observation 通过 |
 | macOS BrowserDriver | macOS / Chromium 1248 | `Hello GoalCUA` 冒烟通过 |
 | macOS 全量测试 | macOS / Python 3.13 | 221 passed |
+| macOS 完整任务链 | macOS / v0.8.2 | run → verify → replay → bench 全部通过，pytest 223 passed |
 | 设备权限 | macOS / Windows | Accessibility、Screen Recording、UIA、mss 等预检通过 |
 
 ## GitHub Discussion 可见性反馈
