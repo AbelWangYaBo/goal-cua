@@ -1,4 +1,11 @@
-from goalcua.transparency import MerkleTree, TransparencyLog, TransparencyLogClient
+import base64
+import json
+
+import httpx
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from goalcua.transparency import MerkleTree, TransparencyLog, TransparencyLogClient, WitnessClient, WitnessVerifier
 from goalcua.kms import LocalSoftwareSigner
 from goalcua.transparency_server import create_app
 from fastapi.testclient import TestClient
@@ -115,3 +122,32 @@ def test_timestamp_is_committed_by_merkle_leaf(tmp_path):
     data["timestamp"] += 100
     path.write_text(json.dumps(data) + "\n", encoding="utf-8")
     assert log.verify() is False
+def test_witness_client_submits_signed_head():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json={"root_hash": "abc", "tree_size": 1, "key_id": "w1", "signature": "sig"})
+
+    client = WitnessClient("https://witness.example/submit", token="secret", transport=httpx.MockTransport(handler))
+    receipt = client.submit({"root_hash": "abc", "tree_size": 1})
+    assert receipt["root_hash"] == "abc"
+    assert calls[0].headers["authorization"] == "Bearer secret"
+
+
+def test_witness_verifier_accepts_valid_signature():
+    private_key = Ed25519PrivateKey.generate()
+    public_pem = private_key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    head = {"root_hash": "abc", "tree_size": 1, "key_id": "w1"}
+    body = json.dumps(head, sort_keys=True, separators=(",", ":")).encode()
+    receipt = {**head, "signature": base64.b64encode(private_key.sign(body)).decode()}
+    assert WitnessVerifier({"w1": public_pem}).verify(head, receipt)
+
+
+def test_witness_verifier_rejects_root_mismatch():
+    private_key = Ed25519PrivateKey.generate()
+    public_pem = private_key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    head = {"root_hash": "abc", "tree_size": 1, "key_id": "w1"}
+    body = json.dumps(head, sort_keys=True, separators=(",", ":")).encode()
+    receipt = {**head, "root_hash": "evil", "signature": base64.b64encode(private_key.sign(body)).decode()}
+    assert not WitnessVerifier({"w1": public_pem}).verify(head, receipt)

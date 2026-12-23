@@ -8,7 +8,12 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import urlparse
 
+import httpx
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from .kms import LocalSoftwareSigner
 from .filelock import exclusive_file_lock
 
@@ -168,3 +173,52 @@ class TransparencyLogClient:
         if head.get("signature") != expected:
             return False
         return MerkleTree.verify(proof_bundle["leaf"].encode("utf-8"), proof_bundle["proof"], bytes.fromhex(head["root_hash"]))
+
+
+class WitnessClient:
+    def __init__(self, url: str, token: str | None = None, timeout: float = 30, transport: httpx.BaseTransport | None = None):
+        parsed = urlparse(url)
+        if parsed.scheme != "https" and parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+            raise ValueError("remote witness endpoints require HTTPS")
+        self.url = url
+        self.token = token
+        self.timeout = timeout
+        self.transport = transport
+
+    def submit(self, head: dict[str, Any]) -> dict[str, Any]:
+        headers = {"Content-Type": "application/json"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        with httpx.Client(timeout=self.timeout, follow_redirects=False, transport=self.transport) as client:
+            with client.stream("POST", self.url, headers=headers, json=head) as response:
+                if response.status_code >= 300:
+                    raise RuntimeError(f"witness endpoint returned HTTP {response.status_code}")
+                chunks = []
+                total = 0
+                for chunk in response.iter_bytes():
+                    total += len(chunk)
+                    if total > 1024 * 1024:
+                        raise ValueError("witness response exceeds size limit")
+                    chunks.append(chunk)
+        return json.loads(b"".join(chunks))
+
+
+class WitnessVerifier:
+    def __init__(self, public_keys: dict[str, bytes]):
+        self.public_keys = public_keys
+
+    def verify(self, head: dict[str, Any], receipt: dict[str, Any]) -> bool:
+        if any(receipt.get(key) != head.get(key) for key in ("root_hash", "tree_size", "key_id")):
+            return False
+        pem = self.public_keys.get(str(receipt.get("key_id", "")))
+        if pem is None:
+            return False
+        body = {key: value for key, value in receipt.items() if key != "signature"}
+        try:
+            key = serialization.load_pem_public_key(pem)
+            if not isinstance(key, Ed25519PublicKey):
+                return False
+            key.verify(base64.b64decode(receipt["signature"]), json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+        except Exception:
+            return False
+        return True

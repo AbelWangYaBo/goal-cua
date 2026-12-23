@@ -18,7 +18,7 @@ GoalCUA 不需要重新发明所有基础协议。当前最值得立即接入的
 | 签名收据 | 自定义 Ed25519/ECDSA JSON | DSSE、JWS、COSE | 立即接入 DSSE |
 | 审计事件交换 | 自定义 JSONL | CloudEvents 1.0 | 立即接入 |
 | 透明日志 | 自建 Merkle log | RFC 6962、RFC 9162、Trillian、Rekor、SCITT RFC 9943 | 保留实现，生产对接标准服务 |
-| 独立见证 | 未实现 | Trillian Witness、Sigstore Witness、SCITT witness quorum | 后续接入 |
+| 独立见证 | HTTP Witness 客户端与 Ed25519 验证接口 | Trillian Witness、Sigstore Witness、SCITT witness quorum | 后续接入生产服务 |
 | 发布/RSI provenance | Canary 状态记录 | in-toto Statement v1、SLSA Provenance | 立即接入 |
 | 供应链签名 | 未实现 | Sigstore Cosign/Fulcio、TUF | 发布链路后续接入 |
 | 工作负载身份 | 单用户本地 | SPIFFE/SPIRE、JWT-SVID、X.509-SVID | 生产服务后续接入 |
