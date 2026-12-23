@@ -63,7 +63,7 @@ class ComputerPolicy:
             name = name[:-4]
         return name.lower()
 
-    def check(self, action: dict[str, Any], active_app: str | None) -> tuple[bool, str]:
+    def check(self, action: dict[str, Any], active_app: str | None, active_app_path: str | None = None) -> tuple[bool, str]:
         if not isinstance(action, dict):
             return False, "model action must be a JSON object"
         verb = str(action.get("verb", "")).lower()
@@ -72,13 +72,18 @@ class ComputerPolicy:
         if not active_app:
             return False, "active application is unknown"
         allowed = {self._identity(app) for app in self.goal.allowed_apps}
+        allowed_paths = {app.replace("\\", "/").lower() for app in self.goal.allowed_apps if "/" in app.replace("\\", "/")}
         allowed_hosts = {
             (urlparse(app).hostname if "://" in app else urlparse("//" + app).hostname or app).lower()
             for app in self.goal.allowed_apps
         }
         blank_browser_start = active_app.lower() == "about:blank" and verb == "open"
         if not blank_browser_start:
-            if active_app.lower().startswith(("http://", "https://")):
+            if active_app_path:
+                active_path = active_app_path.replace("\\", "/").lower()
+                if active_path not in allowed_paths:
+                    return False, f"application is not allowed: {active_app}"
+            elif active_app.lower().startswith(("http://", "https://")):
                 if (urlparse(active_app).hostname or "").lower() not in allowed_hosts:
                     return False, f"application is not allowed: {active_app}"
             elif active_app.lower() not in allowed:
@@ -102,7 +107,7 @@ class ComputerPolicy:
                 allowed_paths = {app.replace("\\", "/").lower() for app in self.goal.allowed_apps if "/" in app.replace("\\", "/")}
                 if normalized.lower() not in allowed_paths:
                     return False, f"open path is not explicitly allowed: {target}"
-                target_name = pure.name
+                return True, ""
             else:
                 if "/" in target or "://" in target:
                     return False, f"open target must be an application name: {target}"
@@ -130,6 +135,7 @@ class ComputerTaskRunner:
             "focused_element": observation.focused_element,
             "elements": observation.elements,
             "screenshot_path": observation.screenshot_path,
+            "metadata": observation.metadata,
         }
 
     def _messages(self, observation: dict[str, Any]) -> list[dict[str, Any]]:
@@ -264,7 +270,7 @@ class ComputerTaskRunner:
                 return self._finish("failed", observation, "model action must be a JSON object")
             if self.trace:
                 self.trace.emit("computer_task.action", goal_id=self.goal.goal_id, action=self._trace_action(action))
-            allowed, reason = self.policy.check(action, observation.get("active_app"))
+            allowed, reason = self.policy.check(action, observation.get("active_app"), observation.get("metadata", {}).get("exe_path"))
             if not allowed:
                 return self._finish("blocked", observation, reason)
             if action.get("verb") == "done":
@@ -274,6 +280,7 @@ class ComputerTaskRunner:
             command = dict(action)
             command["observation_id"] = observation.get("observation_id")
             command["expected_active_app"] = observation.get("active_app")
+            command["expected_active_app_path"] = observation.get("metadata", {}).get("exe_path")
             result = self.driver.execute(command)
             self.steps.append({"action": action, "result": result, "observation": observation})
             if self.trace:

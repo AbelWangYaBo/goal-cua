@@ -215,3 +215,11 @@ def test_computer_policy_allows_browser_open_from_blank_page():
     goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["example.com"], success_criteria={"type": "manual"})
     allowed, reason = ComputerPolicy(goal).check({"verb": "open", "target": "https://example.com"}, "about:blank")
     assert allowed, reason
+
+
+def test_exact_windows_path_does_not_allow_same_name_elsewhere():
+    from goalcua.computer_runner import ComputerPolicy
+
+    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=[r"C:\Windows\System32\notepad.exe"], success_criteria={"type": "manual"})
+    allowed, _ = ComputerPolicy(goal).check({"verb": "click"}, "notepad.exe", r"C:\Users\Public\notepad.exe")
+    assert not allowed
