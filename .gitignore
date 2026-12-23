@@ -11,6 +11,3 @@ examples/out/
 build/
 *.egg-info/
 .goalcua/
-agent-key.pem
-agent-cert.pem
-.goalcua-windows/

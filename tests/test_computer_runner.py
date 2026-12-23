@@ -103,7 +103,6 @@ def test_computer_runner_allows_explicit_windows_executable_path():
         def observe(self):
             observation = super().observe()
             observation.active_app = "notepad.exe"
-            observation.metadata["exe_path"] = r"C:\Windows\System32\notepad.exe"
             return observation
 
         def execute(self, command):
@@ -120,23 +119,6 @@ def test_computer_runner_prompt_uses_driver_platform():
     goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=["FixtureApp"], success_criteria={"type": "manual"})
     runner = ComputerTaskRunner(FakeFramework(model), MockDriver(), goal)
     assert "mock GUI" in runner._messages(runner._observe())[0]["content"]
-
-
-def test_exact_windows_path_does_not_allow_same_name_elsewhere():
-    class OtherPathDriver(MockDriver):
-        def observe(self):
-            observation = super().observe()
-            observation.active_app = "notepad.exe"
-            observation.metadata["exe_path"] = r"C:\Users\Public\notepad.exe"
-            return observation
-
-        def execute(self, command):
-            return {"status": "ok"}
-
-    model = FakeModel(['{"verb":"done"}'])
-    goal = ComputerGoal(goal_id="g", objective="x", allowed_apps=[r"C:\Windows\System32\notepad.exe"], success_criteria={"type": "manual"})
-    result = ComputerTaskRunner(FakeFramework(model), OtherPathDriver(), goal).run()
-    assert result.status == "blocked"
 
 
 def test_computer_runner_invalid_action_type_returns_failed():

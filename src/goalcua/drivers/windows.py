@@ -13,7 +13,7 @@ from .base import Driver, Observation
 class WindowsBackend(Protocol):
     def active_window(self) -> dict[str, Any]: ...
     def get_elements(self, hwnd: int) -> list[dict[str, Any]]: ...
-    def screenshot(self, path: str, bounds: tuple[int, int, int, int] | None = None) -> None: ...
+    def screenshot(self, path: str) -> None: ...
     def send_command(self, command: dict[str, Any]) -> dict[str, Any]: ...
 
 
@@ -30,26 +30,13 @@ class WindowsDriver:
     def capabilities(self) -> list[str]:
         return ["screenshot", "uiautomation", "input"]
 
-    def current_active_app(self) -> str | None:
-        return self.backend.active_window().get("exe")
-
-    def current_active_app_path(self) -> str | None:
-        return self.backend.active_window().get("exe_path")
-
-    def current_identity(self) -> dict[str, Any]:
-        return self.backend.active_window()
-
     def observe(self) -> Observation:
         active = self.backend.active_window()
         handle = tempfile.NamedTemporaryFile(prefix="goalcua-win-", suffix=".png", delete=False)
         handle.close()
         self._screenshots.add(handle.name)
-        try:
-            self.backend.screenshot(handle.name, active.get("bounds"))
-            elements = self.backend.get_elements(int(active["hwnd"]))
-        except Exception:
-            self.discard_screenshot(handle.name)
-            raise
+        self.backend.screenshot(handle.name)
+        elements = self.backend.get_elements(int(active["hwnd"]))
         self._element_bounds = {item["id"]: tuple(item["bounds"]) for item in elements if item.get("bounds")}
         self._last_observation = Observation(
             observation_id=uuid.uuid4().hex,
@@ -57,7 +44,7 @@ class WindowsDriver:
             active_app=active.get("exe"),
             focused_element=active.get("title"),
             elements=elements,
-            metadata={"hwnd": active.get("hwnd"), "window_title": active.get("title"), "window_bounds": active.get("bounds"), "exe_path": active.get("exe_path")},
+            metadata={"hwnd": active.get("hwnd"), "window_title": active.get("title"), "window_bounds": active.get("bounds")},
         )
         return self._last_observation
 
@@ -72,9 +59,6 @@ class WindowsDriver:
             return {"status": "blocked", "reason": "foreground window changed after observation"}
         if str(active.get("exe", "")).lower() != str(command.get("expected_active_app", "")).lower():
             return {"status": "blocked", "reason": "active application does not match the observation"}
-        expected_path = command.get("expected_active_app_path")
-        if expected_path and str(active.get("exe_path", "")).lower() != str(expected_path).lower():
-            return {"status": "blocked", "reason": "active application path does not match the observation"}
         verb = command.get("verb")
         if verb == "open":
             target = str(command.get("target", "")).strip()
@@ -97,15 +81,6 @@ class WindowsDriver:
         self._last_observation = None
         self._element_bounds.clear()
 
-    def discard_screenshot(self, path: str | None) -> None:
-        if not path:
-            return
-        try:
-            os.unlink(path)
-        except FileNotFoundError:
-            pass
-        self._screenshots.discard(path)
-
     def __del__(self):
         self.close()
 
@@ -125,7 +100,6 @@ class NativeWindowsBackend:
         return {
             "hwnd": hwnd,
             "exe": Path(exe).name,
-            "exe_path": exe,
             "title": win32gui.GetWindowText(hwnd),
             "bounds": win32gui.GetWindowRect(hwnd),
         }
@@ -175,16 +149,11 @@ class NativeWindowsBackend:
                     continue
         return elements
 
-    def screenshot(self, path: str, bounds: tuple[int, int, int, int] | None = None) -> None:
+    def screenshot(self, path: str) -> None:
         import mss
 
         with mss.mss() as capture:
-            if bounds:
-                left, top, right, bottom = bounds
-                image = capture.grab({"left": left, "top": top, "width": right - left, "height": bottom - top})
-                image.save(path)
-            else:
-                capture.shot(output=path)
+            capture.shot(output=path)
 
     def send_command(self, command: dict[str, Any]) -> dict[str, Any]:
         verb = command.get("verb")
