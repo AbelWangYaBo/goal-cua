@@ -20,6 +20,7 @@ from .windows_smoke import save_observation
 
 PRODUCT_FIELDS = ("name", "price", "source", "summary")
 REQUIRED_STEP_FIELDS = ("observation_id", "action", "result", "evidence")
+FAULTS = ("none", "extract_mismatch", "write_timeout", "trace_missing")
 _VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 
 
@@ -120,6 +121,35 @@ def normalize_product(product: dict[str, Any]) -> dict[str, str]:
 
 def normalize_products(products: Iterable[dict[str, Any]]) -> list[dict[str, str]]:
     return [normalize_product(product) for product in products]
+
+
+def _tamper_products(products: list[dict[str, Any]]) -> list[dict[str, str]]:
+    tampered = [normalize_product(product) for product in products]
+    if not tampered:
+        return [{"name": "Tampered Product", "price": "$0.00", "source": "https://example.invalid/tampered", "summary": "Injected fault"}]
+    first = dict(tampered[0])
+    first["price"] = f"{first['price']} (tampered)".strip()
+    tampered[0] = first
+    return tampered
+
+
+def _product_mismatches(extracted: list[dict[str, Any]], expected: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    mismatches: list[dict[str, Any]] = []
+    for index in range(max(len(extracted), len(expected))):
+        got = extracted[index] if index < len(extracted) else None
+        want = expected[index] if index < len(expected) else None
+        if got == want:
+            continue
+        if got is None or want is None:
+            mismatches.append({"index": index, "present": got is not None, "expected_present": want is not None})
+            continue
+        fields = {
+            field_name: {"actual": got.get(field_name), "expected": want.get(field_name)}
+            for field_name in PRODUCT_FIELDS
+            if got.get(field_name) != want.get(field_name)
+        }
+        mismatches.append({"index": index, "fields": fields})
+    return mismatches
 
 
 class ProductFixtureParser(HTMLParser):
@@ -379,7 +409,12 @@ class CrossAppGoalRunner:
         ui_timeout: float = 10.0,
         type_chunk_size: int = 8,
         type_interval: float = 0.03,
+        fault: str = "none",
+        fault_attempts: int | None = None,
+        max_attempts: int = 2,
     ) -> None:
+        if fault not in FAULTS:
+            raise ValueError(f"unsupported fault: {fault}")
         self.scenario = scenario
         self.browser = browser
         self.windows = windows
@@ -394,12 +429,28 @@ class CrossAppGoalRunner:
         self.ui_timeout = max(0.0, float(ui_timeout))
         self.type_chunk_size = max(1, int(type_chunk_size))
         self.type_interval = max(0.0, float(type_interval))
+        self.fault = fault
+        self.max_attempts = max(1, int(max_attempts))
+        if fault_attempts is None:
+            self.fault_attempts = self.max_attempts if fault in ("extract_mismatch", "write_timeout") else 0
+        else:
+            self.fault_attempts = max(0, min(int(fault_attempts), self.max_attempts))
+        self.attempts: dict[str, int] = {"extract": 0, "write": 0}
+        self.recoveries: dict[str, int] = {"extract": 0, "write": 0}
+        self._last_final_observation: Observation | None = None
+
+    def _fault_active(self, name: str, attempt: int) -> bool:
+        return self.fault == name and attempt <= self.fault_attempts
 
     def run(self) -> dict[str, Any]:
+        self.attempts = {"extract": 0, "write": 0}
+        self.recoveries = {"extract": 0, "write": 0}
+        self._last_final_observation = None
         self.output.mkdir(parents=True, exist_ok=True)
         trace: dict[str, Any] = {
             "scenario": self.scenario.to_dict(),
             "fixture_url": self.fixture_url,
+            "fault": self.fault,
             "status": "running",
             "steps": [],
             "extracted_products": [],
@@ -409,12 +460,14 @@ class CrossAppGoalRunner:
         error: str | None = None
         products: list[dict[str, str]] = []
         brief_text = ""
+        brief_ready = False
         final_observation: Observation | None = None
         try:
             observed_browser = self._observe_browser(trace)
             products = self._extract(trace, observed_browser)
             trace["extracted_products"] = products
             brief_text = build_brief(self.scenario.goal, products)
+            brief_ready = True
             trace["brief"] = self._brief_meta(brief_text)
             (self.output / "brief.txt").write_text(brief_text, encoding="utf-8")
             notepad_observation = self._open_notepad(trace)
@@ -422,13 +475,17 @@ class CrossAppGoalRunner:
         except Exception as exc:  # keep writing trace/summary for failed runs
             error = f"{type(exc).__name__}: {exc}"
             trace["error"] = error
-            if not brief_text:
-                brief_text = build_brief(self.scenario.goal, products)
-            if not trace.get("brief"):
-                trace["brief"] = self._brief_meta(brief_text)
-            brief_path = self.output / "brief.txt"
-            if not brief_path.exists():
-                brief_path.write_text(brief_text, encoding="utf-8")
+            products = list(trace.get("extracted_products") or products)
+            if final_observation is None:
+                final_observation = self._last_final_observation
+            if brief_ready:
+                if not trace.get("brief"):
+                    trace["brief"] = self._brief_meta(brief_text)
+                brief_path = self.output / "brief.txt"
+                if not brief_path.exists():
+                    brief_path.write_text(brief_text, encoding="utf-8")
+            else:
+                trace["brief"] = {"path": "brief.txt", "written": False, "sha256": None, "chars": 0}
         return self._finalize(
             trace,
             error=error,
@@ -528,13 +585,43 @@ class CrossAppGoalRunner:
         return observed
 
     def _extract(self, trace: dict[str, Any], observed: Observation) -> list[dict[str, str]]:
-        products = extract_products(self.browser)
+        attempts: list[dict[str, Any]] = []
+        products: list[dict[str, str]] = []
+        ok = False
+        for attempt in range(1, self.max_attempts + 1):
+            self.attempts["extract"] = attempt
+            injected = self._fault_active("extract_mismatch", attempt)
+            extracted = normalize_products(extract_products(self.browser))
+            if injected:
+                extracted = _tamper_products(extracted)
+            matches = bool(self.expected_products) and extracted == self.expected_products
+            record: dict[str, Any] = {
+                "attempt": attempt,
+                "observation_id": observed.observation_id,
+                "products": extracted,
+                "matches_fixture": matches,
+                "injected_fault": "extract_mismatch" if injected else None,
+            }
+            if not matches:
+                record["mismatches"] = _product_mismatches(extracted, self.expected_products)
+            attempts.append(record)
+            products = extracted
+            if matches:
+                ok = True
+                if attempt > 1:
+                    self.recoveries["extract"] += 1
+                break
+        trace["extracted_products"] = products
+        recovered = ok and len(attempts) > 1
         extraction = {
             "observation_id": observed.observation_id,
             "url": observed.metadata.get("url", observed.active_app),
             "title": observed.focused_element,
             "source": "browser-dom:[data-product]",
             "products": products,
+            "matches_fixture": ok,
+            "recovered": recovered,
+            "attempts": attempts,
         }
         (self.output / "02-browser-extract.json").write_text(
             json.dumps(extraction, ensure_ascii=False, indent=2),
@@ -545,14 +632,25 @@ class CrossAppGoalRunner:
             kind="extract",
             observation_id=observed.observation_id,
             action={"verb": "extract", "app": "browser", "selector": "[data-product]", "fields": list(PRODUCT_FIELDS)},
-            result={"status": "ok", "product_count": len(products), "products": products},
+            result={
+                "status": "ok" if ok else "failed",
+                "product_count": len(products),
+                "products": products,
+                "matches_fixture": ok,
+                "attempts": len(attempts),
+                "recovered": recovered,
+            },
             evidence={
                 "observation": "02-browser-extract.json",
                 "screenshot": "01-browser-open.png",
                 "selector": "[data-product]",
                 "product_count": len(products),
+                "attempts": attempts,
+                "recovered": recovered,
             },
         )
+        if not ok:
+            raise ScenarioError(f"browser extraction mismatch persisted after {len(attempts)} attempts")
         return products
 
     def _notepad_exe(self) -> str:
@@ -676,17 +774,68 @@ class CrossAppGoalRunner:
         clicked_observation, click_action, clicked = self._execute_bound(observed, click_command)
         if not isinstance(clicked, dict) or clicked.get("status") != "ok":
             raise ScenarioError(f"click failed: {clicked}")
-        type_observation, chunk_count, return_count = self._type_brief(clicked_observation, brief_text)
-        if self.settle_seconds > 0:
-            self.sleep(self.settle_seconds)
-        final = self._wait_for_ui_text(brief_text)
+        current = clicked_observation
+        attempts: list[dict[str, Any]] = []
+        final: Observation | None = None
+        chunks_total = 0
+        returns_total = 0
+        chars_total = 0
+        success = False
+        for attempt in range(1, self.max_attempts + 1):
+            self.attempts["write"] = attempt
+            injected = self._fault_active("write_timeout", attempt)
+            attempt_chunks = 0
+            attempt_returns = 0
+            if injected:
+                final = self.windows.observe()
+                ui_ok = False
+            elif attempt > 1 and ui_contains_brief(brief_text, _observation_text(current)):
+                final = current
+                ui_ok = True
+            else:
+                current, attempt_chunks, attempt_returns = self._type_brief(current, brief_text)
+                chunks_total += attempt_chunks
+                returns_total += attempt_returns
+                chars_total += len(brief_text)
+                if self.settle_seconds > 0:
+                    self.sleep(self.settle_seconds)
+                final = self._wait_for_ui_text(brief_text)
+                ui_ok = ui_contains_brief(brief_text, _observation_text(final))
+            attempts.append(
+                {
+                    "attempt": attempt,
+                    "observation_id": final.observation_id if final is not None else current.observation_id,
+                    "typed_chars": 0 if injected else len(brief_text),
+                    "chunks": attempt_chunks,
+                    "return_keys": attempt_returns,
+                    "ui_contains_brief": ui_ok,
+                    "timed_out": not ui_ok,
+                    "injected_fault": "write_timeout" if injected else None,
+                }
+            )
+            if ui_ok:
+                success = True
+                if attempt > 1:
+                    self.recoveries["write"] += 1
+                break
+            if attempt < self.max_attempts:
+                self.sleep(self.poll_interval)
+                current = self.windows.observe()
+        if final is None:
+            final = current
+        self._last_final_observation = final
         save_observation(self.output, "04-windows-final", final)
+        recovered = success and len(attempts) > 1
         result = {
-            "status": "ok",
-            "chars_typed": len(brief_text),
+            "status": "ok" if success else "failed",
+            "chars_typed": chars_total,
             "lines": len(brief_text.split("\n")),
-            "chunks": chunk_count,
-            "return_keys": return_count,
+            "chunks": chunks_total,
+            "return_keys": returns_total,
+            "attempts": len(attempts),
+            "recovered": recovered,
+            "timed_out": not success,
+            "ui_contains_brief": success,
             "active_app": final.active_app,
             "window_title": final.focused_element,
             "element_count": len(final.elements),
@@ -696,7 +845,9 @@ class CrossAppGoalRunner:
             "observation": "04-windows-final.json",
             "brief": "brief.txt",
             "window_title": final.focused_element,
-            "typed_chars": len(brief_text),
+            "typed_chars": chars_total,
+            "attempts": attempts,
+            "recovered": recovered,
         }
         self._record_step(
             trace,
@@ -708,17 +859,19 @@ class CrossAppGoalRunner:
                 "click": click_action,
                 "type": {
                     "verb": "type",
-                    "observation_id": type_observation.observation_id,
-                    "expected_active_app": type_observation.active_app,
+                    "observation_id": current.observation_id,
+                    "expected_active_app": current.active_app,
                     "text_chars": len(brief_text),
                     "text_sha256": hashlib.sha256(brief_text.encode("utf-8")).hexdigest(),
-                    "chunks": chunk_count,
-                    "return_keys": return_count,
+                    "chunks": chunks_total,
+                    "return_keys": returns_total,
                 },
             },
             result=result,
             evidence=evidence,
         )
+        if not success:
+            raise ScenarioError(f"write_timeout: UIA did not contain the complete brief after {len(attempts)} attempts")
         return final
 
     def _wait_for_ui_text(self, brief_text: str) -> Observation:
@@ -779,6 +932,24 @@ class CrossAppGoalRunner:
     ) -> dict[str, Any]:
         brief_path = self.output / "brief.txt"
         brief_file_text = brief_path.read_text(encoding="utf-8") if brief_path.exists() else ""
+        fault_detail: dict[str, Any] | None = None
+        if self.fault == "trace_missing":
+            removed_snapshot: dict[str, Any] | None = None
+            for index, step in enumerate(trace["steps"]):
+                if step.get("kind") == "extract":
+                    removed = trace["steps"].pop(index)
+                    removed_snapshot = {"index": removed.get("index"), "kind": removed.get("kind"), "name": removed.get("name")}
+                    break
+            if removed_snapshot is None and trace["steps"]:
+                removed = trace["steps"].pop(0)
+                removed_snapshot = {"index": removed.get("index"), "kind": removed.get("kind"), "name": removed.get("name")}
+            for new_index, step in enumerate(trace["steps"], 1):
+                step["index"] = new_index
+            fault_detail = {"fault": "trace_missing", "removed_step": removed_snapshot, "recoverable": False}
+        trace["fault"] = self.fault
+        trace["fault_detail"] = fault_detail
+        trace["attempts"] = dict(self.attempts)
+        trace["recoveries"] = dict(self.recoveries)
         checks = _core_checks(
             self.scenario,
             products,
@@ -801,12 +972,16 @@ class CrossAppGoalRunner:
                 "app": "runner",
                 "verifier": "goalcua.scenarios.verify_outputs",
                 "checks": [check["name"] for check in checks] + ["trace_complete", "artifacts_present"],
+                "fault": self.fault,
             },
             result={"status": "pending", "passed": False},
             evidence={
                 "brief": "brief.txt",
                 "screenshot": "04-windows-final.png" if final_observation is not None else None,
                 "observation": "04-windows-final.json" if final_observation is not None else None,
+                "fault_detail": fault_detail,
+                "attempts": dict(self.attempts),
+                "recoveries": dict(self.recoveries),
             },
         )
         trace_check = validate_trace(trace, self.scenario)
@@ -829,7 +1004,7 @@ class CrossAppGoalRunner:
         trace["status"] = "ok" if passed else "failed"
         verify_step["result"] = {"status": verification["status"], "passed": passed, "failed_checks": failed_checks}
         trace["artifacts"] = {
-            "brief": "brief.txt",
+            "brief": "brief.txt" if (self.output / "brief.txt").exists() else None,
             "trace": "trace.json",
             "summary": "summary.json",
             "screenshots": [
@@ -860,6 +1035,11 @@ class CrossAppGoalRunner:
             "apps": list(self.scenario.apps),
             "fixture_url": self.fixture_url,
             "output": str(self.output),
+            "fault": self.fault,
+            "fault_detail": fault_detail,
+            "attempts": dict(self.attempts),
+            "recoveries": dict(self.recoveries),
+            "failed_checks": failed_checks,
             "product_count": len(products),
             "products": products,
             "steps": steps_summary,
@@ -920,7 +1100,10 @@ def run_cross_app_smoke(
     fixture: str | Path | None = None,
     executable_path: str | None = None,
     wait_timeout: float = 15.0,
+    fault: str = "none",
 ) -> dict[str, Any]:
+    if fault not in FAULTS:
+        raise ScenarioError(f"unsupported fault: {fault}")
     fixture_path = Path(fixture) if fixture else default_fixture_path()
     html = fixture_path.read_text(encoding="utf-8")
     expected_products = parse_fixture_products(html)
@@ -944,6 +1127,7 @@ def run_cross_app_smoke(
                 url,
                 expected_products,
                 wait_timeout=wait_timeout,
+                fault=fault,
             )
             return runner.run()
         finally:
@@ -957,10 +1141,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", default="runs/cross-app-smoke")
     parser.add_argument("--executable-path", help="Optional Playwright Chromium executable path")
     parser.add_argument("--wait-timeout", type=float, default=15.0)
+    parser.add_argument("--fault", choices=FAULTS, default="none", help="Failure-injection mode for recovery testing")
     args = parser.parse_args(argv)
     if sys.platform != "win32":
         parser.error("goalcua-cross-app-smoke requires Windows")
-    summary = run_cross_app_smoke(args.output, args.fixture, args.executable_path, args.wait_timeout)
+    summary = run_cross_app_smoke(args.output, args.fixture, args.executable_path, args.wait_timeout, args.fault)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if summary.get("status") == "ok" else 1
 

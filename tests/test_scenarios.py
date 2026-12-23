@@ -177,7 +177,13 @@ class FakeWindowsDriver:
         return {"status": "ok"}
 
 
-def _run(tmp_path: Path, browser: FakeBrowserDriver, windows: FakeWindowsDriver, expected: list[dict[str, str]]) -> dict[str, Any]:
+def _run(
+    tmp_path: Path,
+    browser: FakeBrowserDriver,
+    windows: FakeWindowsDriver,
+    expected: list[dict[str, str]],
+    **runner_kwargs: Any,
+) -> dict[str, Any]:
     runner = CrossAppGoalRunner(
         CROSS_APP_RESEARCH,
         browser,
@@ -189,6 +195,7 @@ def _run(tmp_path: Path, browser: FakeBrowserDriver, windows: FakeWindowsDriver,
         wait_timeout=0.5,
         settle_seconds=0.0,
         ui_timeout=0.05,
+        **runner_kwargs,
     )
     return runner.run()
 
@@ -216,6 +223,11 @@ def test_cross_app_runner_orchestrates_steps_and_records_trace(tmp_path: Path):
     summary = _run(tmp_path, browser, windows, products)
 
     assert summary["status"] == "ok"
+    assert summary["fault"] == "none"
+    assert summary["attempts"] == {"extract": 1, "write": 1}
+    assert summary["recoveries"] == {"extract": 0, "write": 0}
+    assert summary["failed_checks"] == []
+    assert summary["fault_detail"] is None
     assert summary["verification"]["passed"] is True
     assert summary["verification"]["failed_checks"] == []
     assert summary["product_count"] == 3
@@ -296,18 +308,28 @@ def test_verification_fails_when_browser_extraction_differs_from_fixture(tmp_pat
     summary = _run(tmp_path, browser, windows, expected)
 
     assert summary["status"] == "failed"
+    assert summary["attempts"] == {"extract": 2, "write": 0}
+    assert summary["recoveries"] == {"extract": 0, "write": 0}
     assert summary["verification"]["passed"] is False
     checks = summary["verification"]["checks"]
     assert checks["browser_extraction_count"] is True
     assert checks["browser_matches_fixture"] is False
     assert checks["brief_contains_prices"] is False
-    assert checks["ui_contains_brief"] is True
-    assert "browser_matches_fixture" in summary["verification"]["failed_checks"]
+    assert checks["ui_contains_brief"] is False
+    assert "browser_matches_fixture" in summary["failed_checks"]
+    assert "trace_complete" in summary["failed_checks"]
+    assert windows.executed == []
     trace = json.loads((tmp_path / "out" / "trace.json").read_text(encoding="utf-8"))
     assert trace["status"] == "failed"
+    assert [step["kind"] for step in trace["steps"]] == ["observe", "extract", "verify"]
+    assert trace["steps"][1]["result"]["status"] == "failed"
+    assert trace["steps"][1]["result"]["attempts"] == 2
+    assert trace["steps"][1]["evidence"]["attempts"][0]["mismatches"]
     assert trace["steps"][-1]["kind"] == "verify"
     assert trace["steps"][-1]["result"]["status"] == "failed"
     assert trace["steps"][-1]["result"]["passed"] is False
+    assert not (tmp_path / "out" / "brief.txt").exists()
+    assert not (tmp_path / "out" / "03-windows-open.png").exists()
 
 
 def test_verification_fails_when_ui_does_not_contain_brief(tmp_path: Path):
@@ -352,3 +374,168 @@ def test_validate_trace_detects_missing_and_incomplete_steps(tmp_path: Path):
     result = validate_trace(missing_field, CROSS_APP_RESEARCH)
     assert result["valid"] is False
     assert any("observation_id" in item.get("missing_fields", []) for item in result["invalid_steps"])
+
+
+def test_extract_mismatch_fault_fails_closed_without_opening_notepad(tmp_path: Path):
+    products = _fixture_products()
+    browser = FakeBrowserDriver(products, screenshot=_fake_png(tmp_path))
+    windows = FakeWindowsDriver(screenshot=_fake_png(tmp_path))
+    summary = _run(tmp_path, browser, windows, products, fault="extract_mismatch")
+
+    assert summary["status"] == "failed"
+    assert summary["fault"] == "extract_mismatch"
+    assert summary["attempts"] == {"extract": 2, "write": 0}
+    assert summary["recoveries"] == {"extract": 0, "write": 0}
+    assert "browser_matches_fixture" in summary["failed_checks"]
+    assert "trace_complete" in summary["failed_checks"]
+    assert summary["verification"]["passed"] is False
+    assert windows.executed == []
+
+    output = tmp_path / "out"
+    assert not (output / "brief.txt").exists()
+    assert not (output / "03-windows-open.png").exists()
+    extraction = json.loads((output / "02-browser-extract.json").read_text(encoding="utf-8"))
+    assert extraction["matches_fixture"] is False
+    assert extraction["recovered"] is False
+    assert len(extraction["attempts"]) == 2
+    assert all(record["injected_fault"] == "extract_mismatch" for record in extraction["attempts"])
+    assert all(record["matches_fixture"] is False for record in extraction["attempts"])
+
+    trace = json.loads((output / "trace.json").read_text(encoding="utf-8"))
+    assert trace["status"] == "failed"
+    assert trace["fault"] == "extract_mismatch"
+    assert trace["attempts"] == {"extract": 2, "write": 0}
+    assert [step["kind"] for step in trace["steps"]] == ["observe", "extract", "verify"]
+    extract_step = trace["steps"][1]
+    assert extract_step["result"]["status"] == "failed"
+    assert extract_step["result"]["attempts"] == 2
+    assert extract_step["result"]["recovered"] is False
+    assert len(extract_step["evidence"]["attempts"]) == 2
+    assert extract_step["evidence"]["attempts"][0]["mismatches"]
+    assert validate_trace(trace, CROSS_APP_RESEARCH)["valid"] is False
+
+
+def test_extract_mismatch_recovers_after_one_retry(tmp_path: Path):
+    products = _fixture_products()
+    browser = FakeBrowserDriver(products, screenshot=_fake_png(tmp_path))
+    windows = FakeWindowsDriver(screenshot=_fake_png(tmp_path))
+    summary = _run(tmp_path, browser, windows, products, fault="extract_mismatch", fault_attempts=1)
+
+    assert summary["status"] == "ok"
+    assert summary["fault"] == "extract_mismatch"
+    assert summary["attempts"] == {"extract": 2, "write": 1}
+    assert summary["recoveries"] == {"extract": 1, "write": 0}
+    assert summary["failed_checks"] == []
+    assert summary["verification"]["passed"] is True
+    assert windows.typed == build_brief(CROSS_APP_RESEARCH.goal, products)
+
+    output = tmp_path / "out"
+    trace = json.loads((output / "trace.json").read_text(encoding="utf-8"))
+    assert trace["status"] == "ok"
+    assert [step["kind"] for step in trace["steps"]] == ["observe", "extract", "open_app", "write_artifact", "verify"]
+    extract_step = trace["steps"][1]
+    assert extract_step["result"]["status"] == "ok"
+    assert extract_step["result"]["attempts"] == 2
+    assert extract_step["result"]["recovered"] is True
+    attempts = extract_step["evidence"]["attempts"]
+    assert attempts[0]["matches_fixture"] is False and attempts[0]["injected_fault"] == "extract_mismatch"
+    assert attempts[1]["matches_fixture"] is True and attempts[1]["injected_fault"] is None
+    assert validate_trace(trace, CROSS_APP_RESEARCH)["valid"] is True
+
+
+def test_write_timeout_fault_fails_closed_with_bounded_retry(tmp_path: Path):
+    products = _fixture_products()
+    browser = FakeBrowserDriver(products, screenshot=_fake_png(tmp_path))
+    windows = FakeWindowsDriver(screenshot=_fake_png(tmp_path))
+    summary = _run(tmp_path, browser, windows, products, fault="write_timeout")
+
+    assert summary["status"] == "failed"
+    assert summary["fault"] == "write_timeout"
+    assert summary["attempts"] == {"extract": 1, "write": 2}
+    assert summary["recoveries"] == {"extract": 0, "write": 0}
+    assert "ui_contains_brief" in summary["failed_checks"]
+    assert summary["verification"]["passed"] is False
+    assert summary["error"] and "write_timeout" in summary["error"]
+    assert windows.typed == ""
+    assert [command["verb"] for command in windows.executed] == ["open", "click"]
+
+    output = tmp_path / "out"
+    trace = json.loads((output / "trace.json").read_text(encoding="utf-8"))
+    assert trace["status"] == "failed"
+    assert trace["fault"] == "write_timeout"
+    assert [step["kind"] for step in trace["steps"]] == ["observe", "extract", "open_app", "write_artifact", "verify"]
+    write_step = trace["steps"][3]
+    assert write_step["result"]["status"] == "failed"
+    assert write_step["result"]["attempts"] == 2
+    assert write_step["result"]["recovered"] is False
+    assert write_step["result"]["timed_out"] is True
+    attempts = write_step["evidence"]["attempts"]
+    assert len(attempts) == 2
+    assert all(record["injected_fault"] == "write_timeout" for record in attempts)
+    assert all(record["ui_contains_brief"] is False for record in attempts)
+    assert all(record["timed_out"] is True for record in attempts)
+    assert validate_trace(trace, CROSS_APP_RESEARCH)["valid"] is True
+    check = summary["verification"]["checks"]
+    assert check["trace_complete"] is True
+    assert check["artifacts_present"] is True
+
+
+def test_write_timeout_recovers_after_one_retry(tmp_path: Path):
+    products = _fixture_products()
+    browser = FakeBrowserDriver(products, screenshot=_fake_png(tmp_path))
+    windows = FakeWindowsDriver(screenshot=_fake_png(tmp_path))
+    summary = _run(tmp_path, browser, windows, products, fault="write_timeout", fault_attempts=1)
+
+    assert summary["status"] == "ok"
+    assert summary["fault"] == "write_timeout"
+    assert summary["attempts"] == {"extract": 1, "write": 2}
+    assert summary["recoveries"] == {"extract": 0, "write": 1}
+    assert summary["failed_checks"] == []
+    assert summary["verification"]["passed"] is True
+    assert windows.typed == build_brief(CROSS_APP_RESEARCH.goal, products)
+
+    output = tmp_path / "out"
+    trace = json.loads((output / "trace.json").read_text(encoding="utf-8"))
+    assert trace["status"] == "ok"
+    write_step = trace["steps"][3]
+    assert write_step["result"]["status"] == "ok"
+    assert write_step["result"]["attempts"] == 2
+    assert write_step["result"]["recovered"] is True
+    attempts = write_step["evidence"]["attempts"]
+    assert attempts[0]["injected_fault"] == "write_timeout" and attempts[0]["ui_contains_brief"] is False
+    assert attempts[1]["injected_fault"] is None and attempts[1]["ui_contains_brief"] is True
+    assert validate_trace(trace, CROSS_APP_RESEARCH)["valid"] is True
+
+
+def test_trace_missing_fault_fails_closed_and_is_not_recoverable(tmp_path: Path):
+    products = _fixture_products()
+    browser = FakeBrowserDriver(products, screenshot=_fake_png(tmp_path))
+    windows = FakeWindowsDriver(screenshot=_fake_png(tmp_path))
+    summary = _run(tmp_path, browser, windows, products, fault="trace_missing", fault_attempts=99)
+
+    assert summary["status"] == "failed"
+    assert summary["fault"] == "trace_missing"
+    assert summary["attempts"] == {"extract": 1, "write": 1}
+    assert summary["recoveries"] == {"extract": 0, "write": 0}
+    assert summary["failed_checks"] == ["trace_complete"]
+    assert summary["verification"]["passed"] is False
+    assert summary["fault_detail"]["fault"] == "trace_missing"
+    assert summary["fault_detail"]["recoverable"] is False
+    assert summary["fault_detail"]["removed_step"]["kind"] == "extract"
+    checks = summary["verification"]["checks"]
+    assert checks["trace_complete"] is False
+    assert all(value for name, value in checks.items() if name != "trace_complete")
+
+    output = tmp_path / "out"
+    trace = json.loads((output / "trace.json").read_text(encoding="utf-8"))
+    assert trace["status"] == "failed"
+    assert [step["kind"] for step in trace["steps"]] == ["observe", "open_app", "write_artifact", "verify"]
+    assert all(
+        all(field in step for field in ("observation_id", "action", "result", "evidence"))
+        for step in trace["steps"]
+    )
+    result = validate_trace(trace, CROSS_APP_RESEARCH)
+    assert result["valid"] is False
+    assert result["missing_steps"] == ["extract"]
+    assert result["order_ok"] is False
+    assert windows.typed == build_brief(CROSS_APP_RESEARCH.goal, products)

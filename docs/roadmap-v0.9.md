@@ -63,6 +63,8 @@ Skydive 已经把实时屏幕流、语音、跨应用操作、随时打断和纠
 
 当前状态：第一个跨应用场景已在 Windows 真机通过。BrowserDriver 从本地 fixture 提取 3 个产品，WindowsDriver 在 Notepad 生成完整研究简报，9 项确定性验证全部通过；Mac 已审查并合入，并补充非 Windows 平台 CLI 拦截。
 
+故障注入状态：`extract_mismatch`、`write_timeout`、`trace_missing` 三类故障均在 Windows 真机以非零退出、`status=failed` 关闭；提取和写入最多重试 1 次，trace 缺失不可恢复。Mac 已合入并独立核对三份 summary。
+
 ### P1：企业运行时
 
 - 身份、授权、策略、审计、数据边界和模型治理的默认开启。
