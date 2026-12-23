@@ -163,14 +163,22 @@ class NativeWindowsBackend:
                 bounds, ratio = None, 0.0
             if name or role:
                 element_id = f"win-{uuid.uuid4().hex}"
-                elements.append({
+                element = {
                     "id": element_id,
                     "name": str(name),
                     "role": role,
                     "bounds": list(bounds) if bounds else None,
                     "visible": ratio > 0,
                     "visible_ratio": ratio,
-                })
+                }
+                if "document" in role.lower() or "edit" in role.lower():
+                    try:
+                        value = control.GetValuePattern().Value
+                        if value:
+                            element["value"] = str(value)
+                    except Exception:
+                        pass
+                elements.append(element)
             if depth < 20:
                 try:
                     queue.extend((child, depth + 1) for child in list(control.GetChildren())[:100])

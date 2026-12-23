@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cross-App Research Fixture - Synthetic Product Catalog</title>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      margin: 0;
+      padding: 32px;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #f5f7fb;
+      color: #1c2434;
+    }
+    header {
+      max-width: 960px;
+      margin: 0 auto 24px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+    }
+    .note {
+      margin: 0;
+      color: #55627a;
+      font-size: 14px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    .product-card {
+      background: #ffffff;
+      border: 1px solid #d9e1ee;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 4px 14px rgba(28, 36, 52, 0.06);
+    }
+    .product-card h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+    }
+    .price {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 700;
+      color: #0b5fff;
+    }
+    .source {
+      display: block;
+      margin-bottom: 10px;
+      font-size: 12px;
+      word-break: break-all;
+      color: #2c6e49;
+    }
+    .summary {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #3a465c;
+    }
+    #extraction-status {
+      max-width: 960px;
+      margin: 20px auto 0;
+      font-size: 13px;
+      color: #55627a;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Cross-App Research Fixture</h1>
+    <p class="note">Synthetic product catalog used by the GoalCUA cross-app smoke scenario. All products, prices, URLs and summaries are fabricated.</p>
+  </header>
+  <main id="catalog">
+    <article class="product-card" data-product="aurora-note-pro">
+      <h2 data-field="name">Aurora Note Pro</h2>
+      <p class="price" data-field="price">$1,299</p>
+      <a class="source" data-field="source" href="https://example.invalid/products/aurora-note-pro">https://example.invalid/products/aurora-note-pro</a>
+      <p class="summary" data-field="summary">A lightweight 14-inch notebook with a 22-hour battery and a matte OLED display.</p>
+    </article>
+    <article class="product-card" data-product="boreal-dock-mini">
+      <h2 data-field="name">Boreal Dock Mini</h2>
+      <p class="price" data-field="price">$249</p>
+      <a class="source" data-field="source" href="https://example.invalid/products/boreal-dock-mini">https://example.invalid/products/boreal-dock-mini</a>
+      <p class="summary" data-field="summary">An 8-port USB-C dock with dual 4K output and 100 W pass-through charging.</p>
+    </article>
+    <article class="product-card" data-product="cinder-lens-4k">
+      <h2 data-field="name">Cinder Lens 4K</h2>
+      <p class="price" data-field="price">$399</p>
+      <a class="source" data-field="source" href="https://example.invalid/products/cinder-lens-4k">https://example.invalid/products/cinder-lens-4k</a>
+      <p class="summary" data-field="summary">A compact 4K webcam with auto-framing, HDR capture and a magnetic privacy shutter.</p>
+    </article>
+  </main>
+  <p id="extraction-status">Products on page: <span id="product-count">3</span></p>
+  <script>
+    document.getElementById('product-count').textContent = String(document.querySelectorAll('[data-product]').length);
+  </script>
+</body>
+</html>
