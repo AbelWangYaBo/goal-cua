@@ -40,6 +40,7 @@ goalcua-macos-smoke = "goalcua.macos_smoke:main"
 goalcua-browser-smoke = "goalcua.browser_smoke:main"
 goalcua-windows-stream = "goalcua.drivers.windows_stream:main"
 goalcua-realtime-smoke = "goalcua.realtime:main"
+goalcua-realtime-llm-smoke = "goalcua.realtime:main_llm"
 
 [tool.setuptools.packages.find]
 where = ["src"]

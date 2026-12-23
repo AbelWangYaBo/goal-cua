@@ -72,3 +72,104 @@ def verify_artifact(
         "details": details,
         "evidence_refs": [f"artifact:{path.name}", "verifier:goalcua.verifier"],
     }
+
+
+def _uia_text_candidates(evidence: Any) -> tuple[list[str], list[str]]:
+    strings: list[str] = []
+    refs: list[str] = []
+    seen_refs: set[str] = set()
+
+    def add_text(value: Any) -> None:
+        if isinstance(value, str) and value:
+            strings.append(value)
+
+    def add_element(element: Any) -> None:
+        if isinstance(element, dict):
+            add_text(element.get("name"))
+            add_text(element.get("value"))
+            add_text(element.get("text"))
+        elif isinstance(element, str):
+            add_text(element)
+
+    def add_change(change: Any) -> None:
+        if not isinstance(change, dict):
+            add_element(change)
+            return
+        add_element(change.get("after"))
+        add_element(change.get("before"))
+        add_text(change.get("name"))
+        add_text(change.get("text"))
+
+    def add_ref(ref: str) -> None:
+        if ref not in seen_refs:
+            seen_refs.add(ref)
+            refs.append(ref)
+
+    def add_item(item: Any) -> None:
+        if isinstance(item, str):
+            add_text(item)
+            return
+        if not isinstance(item, dict):
+            return
+        observation_id = item.get("observation_id")
+        if observation_id:
+            add_ref(f"observation:{observation_id}")
+        screenshot = item.get("screenshot_path")
+        if screenshot:
+            add_ref(f"screenshot:{screenshot}")
+        add_text(item.get("window_title"))
+        elements = item.get("elements")
+        if isinstance(elements, list):
+            for element in elements:
+                add_element(element)
+        changes = item.get("changed_elements")
+        if isinstance(changes, list):
+            for change in changes:
+                add_change(change)
+        details = item.get("details")
+        if isinstance(details, dict):
+            if isinstance(details.get("elements"), list):
+                for element in details["elements"]:
+                    add_element(element)
+            if isinstance(details.get("changed_elements"), list):
+                for change in details["changed_elements"]:
+                    add_change(change)
+
+    items = evidence if isinstance(evidence, (list, tuple)) else [evidence]
+    for entry in items:
+        add_item(entry)
+    return strings, refs
+
+
+def verify_text_in_uia(expected_text: str, evidence: Any) -> dict[str, Any]:
+    """Deterministic check that ``expected_text`` appears in UIA/window text.
+
+    ``evidence`` may be a single observation dict, a single event dict, or a
+    list of events/observations. Text is collected from ``window_title``,
+    element names/values and UIA change records (``changed_elements``). This is
+    independent from the Artifact Contract verification path
+    (:func:`verify_artifact`).
+    """
+    if not isinstance(expected_text, str) or not expected_text:
+        return {
+            "status": "failed",
+            "passed": False,
+            "expected_text": expected_text,
+            "matches": 0,
+            "checked_strings": 0,
+            "evidence_refs": [],
+            "reason": "expected_text is empty",
+        }
+    strings, refs = _uia_text_candidates(evidence)
+    matches = sum(1 for text in strings if expected_text in text)
+    passed = matches > 0
+    return {
+        "status": "passed" if passed else "failed",
+        "passed": passed,
+        "expected_text": expected_text,
+        "matches": matches,
+        "checked_strings": len(strings),
+        "evidence_refs": refs[:20],
+        "reason": "text found in UIA/window evidence" if passed else "text not found in UIA/window evidence",
+        "verifier": "verifier:goalcua.verify_text_in_uia",
+    }
