@@ -1,6 +1,7 @@
 import ctypes
 import sys
 import types
+from pathlib import Path
 
 from goalcua.drivers.windows import NativeWindowsBackend, WindowsDriver
 
@@ -107,3 +108,32 @@ def test_native_windows_backend_uses_supported_process_api(monkeypatch):
     assert active["exe"] == "notepad.exe"
     assert active["exe_path"] == r"C:\Windows\System32\notepad.exe"
     assert closed == [99]
+
+
+def test_native_windows_backend_screenshot_uses_mss_png_helper(tmp_path, monkeypatch):
+    import types
+
+    class Image:
+        rgb = b"rgb"
+        size = (2, 2)
+
+    class Capture:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def grab(self, bounds):
+            assert bounds == {"left": 1, "top": 2, "width": 3, "height": 4}
+            return Image()
+
+    def to_png(rgb, size, output):
+        assert rgb == b"rgb" and size == (2, 2)
+        Path(output).write_bytes(b"png")
+
+    fake_mss = types.SimpleNamespace(mss=Capture, tools=types.SimpleNamespace(to_png=to_png))
+    monkeypatch.setitem(sys.modules, "mss", fake_mss)
+    output = tmp_path / "screen.png"
+    NativeWindowsBackend().screenshot(str(output), (1, 2, 4, 6))
+    assert output.read_bytes() == b"png"

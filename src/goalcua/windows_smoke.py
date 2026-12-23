@@ -77,7 +77,31 @@ def run_smoke(output: Path, text: str, observe_only: bool = False) -> dict[str, 
             None,
         )
         if target is None:
-            raise RuntimeError("Notepad text editor element was not found")
+            bounds = observed.metadata.get("window_bounds")
+            if not bounds:
+                raise RuntimeError("Notepad text editor element and window bounds were not found")
+            left, top, right, bottom = bounds
+            command = {
+                "observation_id": observed.observation_id,
+                "expected_active_app": observed.active_app,
+            }
+            clicked = driver.execute({"verb": "click", "x": (left + right) / 2, "y": (top + bottom) / 2, **command})
+            if clicked.get("status") != "ok":
+                raise RuntimeError(f"coordinate click failed: {clicked}")
+            typed = driver.execute({"verb": "type", "text": text, **command})
+            if typed.get("status") != "ok":
+                raise RuntimeError(f"type failed: {typed}")
+            time.sleep(0.5)
+            final = driver.observe()
+            save_observation(output, "03-final", final)
+            return {
+                "status": "ok",
+                "active_app": final.active_app,
+                "element_count": len(final.elements),
+                "typed_text": text,
+                "input_mode": "window-center",
+                "output": str(output),
+            }
         command = {
             "observation_id": observed.observation_id,
             "expected_active_app": observed.active_app,

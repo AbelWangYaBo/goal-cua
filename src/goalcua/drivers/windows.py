@@ -185,7 +185,7 @@ class NativeWindowsBackend:
             if bounds:
                 left, top, right, bottom = bounds
                 image = capture.grab({"left": left, "top": top, "width": right - left, "height": bottom - top})
-                image.save(path)
+                mss.tools.to_png(image.rgb, image.size, output=path)
             else:
                 capture.shot(output=path)
 
