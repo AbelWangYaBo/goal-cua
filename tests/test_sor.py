@@ -1,5 +1,6 @@
 import sqlite3
 import sys
+import types
 import pytest
 
 from goalcua.sor import FileSystemSoR, SQLiteSoR, Reconciler
@@ -12,6 +13,13 @@ def test_filesystem_sor_reads_hash(tmp_path):
     record = sor.read("record.txt")
     assert record["content"] == "hello"
     assert record["sha256"]
+
+
+def test_filesystem_sor_windows_branch(tmp_path, monkeypatch):
+    monkeypatch.setattr("goalcua.sor.os", types.SimpleNamespace(name="nt"))
+    (tmp_path / "record.txt").write_text("hello", encoding="utf-8")
+    record = FileSystemSoR(tmp_path).read("record.txt")
+    assert record["content"] == "hello"
 
 
 def test_sqlite_sor_reads_record(tmp_path):

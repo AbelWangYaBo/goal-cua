@@ -17,6 +17,21 @@ class FileSystemSoR:
         pure = PurePosixPath(relative_path)
         if pure.is_absolute() or ".." in pure.parts:
             raise ValueError("path is outside the system-of-record root")
+        if os.name == "nt":  # pragma: no cover - Windows path branch
+            target = (self.root / relative_path).resolve()
+            if target != self.root and not target.is_relative_to(self.root):
+                raise ValueError("path is outside the system-of-record root")
+            if not target.exists():
+                return None
+            if not target.is_file():
+                raise ValueError("system-of-record path must be a regular file")
+            data = target.read_bytes()
+            return {
+                "path": str(target),
+                "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "content": data.decode("utf-8", errors="replace"),
+            }
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         try:
             dir_fd = os.open(self.root, flags | getattr(os, "O_DIRECTORY", 0))
