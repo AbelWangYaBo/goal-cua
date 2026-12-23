@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$MacIp,
 
-    [Parameter(Mandatory = $true)]
+    [Parameter(Mandatory = $false)]
     [string]$WindowsIp,
 
     [string]$AllowedApps = "notepad.exe",
@@ -20,6 +20,15 @@ function Test-Administrator {
 
 if (-not (Test-Administrator)) {
     throw "Please run this script in an Administrator PowerShell window."
+}
+
+if (-not $WindowsIp) {
+    $WindowsIp = (Get-NetIPConfiguration |
+        Where-Object { $_.IPv4DefaultGateway -ne $null } |
+        Select-Object -First 1).IPv4Address.IPAddress
+    if (-not $WindowsIp) {
+        throw "Unable to detect a Windows LAN IPv4 address. Pass -WindowsIp explicitly."
+    }
 }
 
 $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
